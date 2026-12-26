@@ -83,6 +83,7 @@ The number check can't catch every mistake: the model could still attach a corre
 | 9 | Experiments, metrics history, subscriptions, sessions | Tables only |
 | 10 | Login / access control | None. Anyone who can reach the API can delete a product |
 | 11 | Root README and run instructions | **Done** |
+| 12 | Automatic tests on GitHub | **Added** in `.github/workflows/tests.yml`: backend tests on MariaDB, migration check, frontend lint and build |
 
 ## 3. Known defects
 

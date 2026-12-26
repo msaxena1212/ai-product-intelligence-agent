@@ -66,3 +66,5 @@ From `backend/`, with the database running:
 ```powershell
 .venv\Scripts\python.exe -m pytest -q
 ```
+
+GitHub runs these tests, a migration check, and the frontend lint and build on every pull request and every push to `main`. See `.github/workflows/tests.yml`.
