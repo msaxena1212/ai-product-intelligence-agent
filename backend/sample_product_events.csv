@@ -1,0 +1,6 @@
+﻿event_id,user_id,event_name,event_timestamp,platform,feature,metadata
+evt-001,user-001,signup_completed,2026-10-08T09:00:00Z,web,onboarding,"{""source"":""organic""}"
+evt-002,user-001,project_created,2026-10-08T09:05:00Z,web,projects,"{""project_type"":""demo""}"
+evt-003,user-002,signup_completed,2026-10-08T10:00:00Z,android,onboarding,"{""source"":""referral""}"
+evt-004,user-002,feature_used,2026-10-08T10:10:00Z,android,search,"{""action"":""search""}"
+evt-005,user-003,signup_completed,2026-10-09T11:00:00Z,web,onboarding,"{""source"":""organic""}"
