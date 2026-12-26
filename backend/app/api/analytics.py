@@ -3,7 +3,7 @@ from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import Row, select
 from sqlalchemy.orm import Session
 
 from app.analytics import metrics
@@ -45,8 +45,14 @@ def _get_product_events(
     db: Session,
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
-) -> list[ProductEvent]:
-    query = select(ProductEvent).where(ProductEvent.product_id == product_id)
+) -> list[Row]:
+    # Only the columns the metrics need: far faster than loading full objects.
+    query = select(
+        ProductEvent.user_id,
+        ProductEvent.event_name,
+        ProductEvent.event_timestamp,
+        ProductEvent.feature,
+    ).where(ProductEvent.product_id == product_id)
 
     if start_date:
         query = query.where(ProductEvent.event_timestamp >= _utc_midnight(start_date))
@@ -57,7 +63,7 @@ def _get_product_events(
         )
 
     query = query.order_by(ProductEvent.event_timestamp.asc())
-    return list(db.scalars(query).all())
+    return list(db.execute(query).all())
 
 
 @router.get(

@@ -1,23 +1,16 @@
-"""Tests for CSV ingestion validation and API ingestion endpoint.
+"""Tests for CSV validation and the ingestion and analytics API."""
 
-Tests use the FastAPI TestClient only and do NOT write to the configured database.
-The existing product (product-intelligence-demo) is read-only in these tests;
-no destructive operations are performed.
-"""
+from pathlib import Path
 
-import io
 import pytest
-from fastapi.testclient import TestClient
 
-from app.main import app
 from app.ingestion.csv_processor import (
     CSVValidationError,
     parse_csv,
 )
 
-client = TestClient(app)
 
-DEMO_PRODUCT_SLUG = "product-intelligence-demo"
+SAMPLE_CSV = Path(__file__).resolve().parent.parent / "sample_product_events.csv"
 
 
 def _make_csv_bytes(rows: list[dict], columns: list[str] = None) -> bytes:
@@ -134,36 +127,29 @@ class TestCSVParserValidation:
 
 
 class TestIngestionAPIEndpoints:
-    def test_upload_non_csv_returns_415(self):
-        product = client.get(f"/api/v1/products/by-slug/{DEMO_PRODUCT_SLUG}")
-        assert product.status_code == 200
-        pid = product.json()["id"]
+    def test_upload_non_csv_returns_415(self, client, product_id):
         response = client.post(
-            f"/api/v1/products/{pid}/ingestion/csv",
+            f"/api/v1/products/{product_id}/ingestion/csv",
             files={"file": ("data.txt", b"some text", "text/plain")},
         )
         assert response.status_code == 415
 
-    def test_upload_empty_csv_returns_422(self):
-        product = client.get(f"/api/v1/products/by-slug/{DEMO_PRODUCT_SLUG}")
-        pid = product.json()["id"]
+    def test_upload_empty_csv_returns_422(self, client, product_id):
         response = client.post(
-            f"/api/v1/products/{pid}/ingestion/csv",
+            f"/api/v1/products/{product_id}/ingestion/csv",
             files={"file": ("empty.csv", b"", "text/csv")},
         )
         assert response.status_code == 422
 
-    def test_upload_invalid_schema_csv_returns_422(self):
-        product = client.get(f"/api/v1/products/by-slug/{DEMO_PRODUCT_SLUG}")
-        pid = product.json()["id"]
+    def test_upload_invalid_schema_csv_returns_422(self, client, product_id):
         bad_csv = b"col_a,col_b\nval1,val2"
         response = client.post(
-            f"/api/v1/products/{pid}/ingestion/csv",
+            f"/api/v1/products/{product_id}/ingestion/csv",
             files={"file": ("bad_schema.csv", bad_csv, "text/csv")},
         )
         assert response.status_code == 422
 
-    def test_upload_unknown_product_returns_404(self):
+    def test_upload_unknown_product_returns_404(self, client):
         fake_id = "00000000-0000-0000-0000-000000000000"
         csv_bytes = _make_csv_bytes([VALID_ROW])
         response = client.post(
@@ -172,46 +158,38 @@ class TestIngestionAPIEndpoints:
         )
         assert response.status_code == 404
 
-    def test_get_unknown_job_returns_404(self):
+    def test_get_unknown_job_returns_404(self, client):
         fake_id = "00000000-0000-0000-0000-000000000000"
         response = client.get(f"/api/v1/products/ingestion/jobs/{fake_id}")
         assert response.status_code == 404
 
-    def test_analytics_overview_returns_actual_data(self):
-        product = client.get(f"/api/v1/products/by-slug/{DEMO_PRODUCT_SLUG}")
-        pid = product.json()["id"]
-        response = client.get(f"/api/v1/products/{pid}/analytics/overview")
+    def test_analytics_overview_returns_actual_data(self, client, product_id):
+        response = client.get(f"/api/v1/products/{product_id}/analytics/overview")
         assert response.status_code == 200
         data = response.json()
-        assert data["total_events"] >= 5
-        assert data["total_users"] >= 3
-        assert data["product_id"] == pid
+        assert data["total_events"] == 5
+        assert data["total_users"] == 3
+        assert data["product_id"] == product_id
 
-    def test_analytics_end_date_includes_whole_day(self):
-        product = client.get(f"/api/v1/products/by-slug/{DEMO_PRODUCT_SLUG}")
-        pid = product.json()["id"]
+    def test_analytics_end_date_includes_whole_day(self, client, product_id):
         response = client.get(
-            f"/api/v1/products/{pid}/analytics/overview",
+            f"/api/v1/products/{product_id}/analytics/overview",
             params={"start_date": "2026-10-08", "end_date": "2026-10-08"},
         )
         assert response.status_code == 200
         # The sample file has four events on 2026-10-08.
-        assert response.json()["total_events"] >= 4
+        assert response.json()["total_events"] == 4
 
-    def test_analytics_jobs_list_has_existing_job(self):
-        product = client.get(f"/api/v1/products/by-slug/{DEMO_PRODUCT_SLUG}")
-        pid = product.json()["id"]
-        response = client.get(f"/api/v1/products/{pid}/analytics/jobs")
+    def test_analytics_jobs_list_has_existing_job(self, client, product_id):
+        response = client.get(f"/api/v1/products/{product_id}/analytics/jobs")
         assert response.status_code == 200
         jobs = response.json()
-        assert len(jobs) >= 1
+        assert len(jobs) == 1
         assert jobs[0]["status"] == "completed"
-        assert jobs[0]["accepted_rows"] >= 5
+        assert jobs[0]["accepted_rows"] == 5
 
-    def test_analytics_activation_returns_valid_shape(self):
-        product = client.get(f"/api/v1/products/by-slug/{DEMO_PRODUCT_SLUG}")
-        pid = product.json()["id"]
-        response = client.get(f"/api/v1/products/{pid}/analytics/activation")
+    def test_analytics_activation_returns_valid_shape(self, client, product_id):
+        response = client.get(f"/api/v1/products/{product_id}/analytics/activation")
         assert response.status_code == 200
         data = response.json()
         assert "total_signups" in data
@@ -219,20 +197,16 @@ class TestIngestionAPIEndpoints:
         assert "activation_rate_pct" in data
         assert 0 <= data["activation_rate_pct"] <= 100
 
-    def test_analytics_features_returns_valid_shape(self):
-        product = client.get(f"/api/v1/products/by-slug/{DEMO_PRODUCT_SLUG}")
-        pid = product.json()["id"]
-        response = client.get(f"/api/v1/products/{pid}/analytics/features")
+    def test_analytics_features_returns_valid_shape(self, client, product_id):
+        response = client.get(f"/api/v1/products/{product_id}/analytics/features")
         assert response.status_code == 200
         data = response.json()
         assert "features" in data
         assert isinstance(data["features"], list)
         assert len(data["features"]) > 0
 
-    def test_analytics_funnel_returns_ordered_steps(self):
-        product = client.get(f"/api/v1/products/by-slug/{DEMO_PRODUCT_SLUG}")
-        pid = product.json()["id"]
-        response = client.get(f"/api/v1/products/{pid}/analytics/funnel")
+    def test_analytics_funnel_returns_ordered_steps(self, client, product_id):
+        response = client.get(f"/api/v1/products/{product_id}/analytics/funnel")
         assert response.status_code == 200
         data = response.json()
         steps = data["steps"]
@@ -243,11 +217,32 @@ class TestIngestionAPIEndpoints:
         assert steps[0]["user_count"] >= steps[1]["user_count"]
         assert steps[1]["user_count"] >= steps[2]["user_count"]
 
-    def test_analytics_retention_returns_cohorts(self):
-        product = client.get(f"/api/v1/products/by-slug/{DEMO_PRODUCT_SLUG}")
-        pid = product.json()["id"]
-        response = client.get(f"/api/v1/products/{pid}/analytics/retention")
+    def test_analytics_retention_returns_cohorts(self, client, product_id):
+        response = client.get(f"/api/v1/products/{product_id}/analytics/retention")
         assert response.status_code == 200
         data = response.json()
         assert "cohorts" in data
         assert "average_retention" in data
+
+    def test_same_file_twice_returns_409(self, client, product_id):
+        response = client.post(
+            f"/api/v1/products/{product_id}/ingestion/csv",
+            files={"file": ("again.csv", SAMPLE_CSV.read_bytes(), "text/csv")},
+        )
+        assert response.status_code == 409
+
+    def test_event_ids_are_case_sensitive(self, client, product_id):
+        rows = [{**VALID_ROW, "event_id": "case-A"}, {**VALID_ROW, "event_id": "case-a"}]
+        response = client.post(
+            f"/api/v1/products/{product_id}/ingestion/csv",
+            files={"file": ("case.csv", _make_csv_bytes(rows), "text/csv")},
+        )
+        assert response.status_code == 201
+        assert response.json()["accepted_rows"] == 2
+
+    def test_unknown_origin_is_not_allowed_by_cors(self, client):
+        url = "/api/v1/products"
+        allowed = client.get(url, headers={"Origin": "http://localhost:3000"})
+        blocked = client.get(url, headers={"Origin": "https://evil.example"})
+        assert allowed.headers["access-control-allow-origin"] == "http://localhost:3000"
+        assert "access-control-allow-origin" not in blocked.headers
