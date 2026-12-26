@@ -19,6 +19,7 @@ import { ActivityChart } from "./activity-chart";
 import { BarList } from "./bar-list";
 import { Card, EmptyNote } from "./card";
 import { Imports } from "./imports";
+import { InsightsPanel } from "./insights";
 import { NewProduct } from "./new-product";
 import { RetentionTable } from "./retention-table";
 
@@ -164,7 +165,10 @@ function Panels({
       {data.overview.total_events === 0 ? (
         <EmptyNote>This product has no events yet. Import a CSV to see its metrics.</EmptyNote>
       ) : (
-        <Metrics data={data} />
+        <>
+          <InsightsPanel data={data.insights} />
+          <Metrics data={data} />
+        </>
       )}
       <Imports productId={productId} jobs={data.jobs} onImported={onImported} />
     </div>

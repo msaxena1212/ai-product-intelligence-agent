@@ -1,6 +1,6 @@
 # AI Product Intelligence Agent
 
-Import product events from a CSV and see activity, activation, funnel, feature adoption and retention in a dashboard.
+Import product events from a CSV and see activity, activation, funnel, feature adoption and retention in a dashboard. It also points out problems, such as one platform activating fewer users, with the numbers behind each one.
 
 **Stack:** Next.js, FastAPI, SQLAlchemy, MariaDB. Status and plan: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 

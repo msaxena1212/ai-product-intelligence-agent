@@ -7,6 +7,7 @@ from sqlalchemy import Row, select
 from sqlalchemy.orm import Session
 
 from app.analytics import metrics
+from app.analytics.insights import compute_insights
 from app.database.session import get_db
 from app.models.ingestion import IngestionJob, ProductEvent
 from app.models.product import Product
@@ -15,9 +16,11 @@ from app.schemas.analytics import (
     FeatureAdoptionResponse,
     FunnelResponse,
     IngestionJobSummary,
+    InsightsResponse,
     OverviewResponse,
     RetentionResponse,
 )
+from app.services.insights import insights_version, save_insights
 
 
 router = APIRouter(
@@ -52,6 +55,7 @@ def _get_product_events(
         ProductEvent.event_name,
         ProductEvent.event_timestamp,
         ProductEvent.feature,
+        ProductEvent.platform,
     ).where(ProductEvent.product_id == product_id)
 
     if start_date:
@@ -186,6 +190,25 @@ def get_cohort_retention(
         start_date=start_date,
         end_date=end_date,
     )
+
+
+@router.get(
+    "/insights",
+    response_model=InsightsResponse,
+)
+def get_product_insights(
+    product_id: UUID,
+    db: Session = Depends(get_db),
+):
+    """Problems found in all of the product's events, with the numbers behind them.
+
+    The results are also kept in the insights and recommendations tables.
+    """
+    _get_product_or_404(product_id, db)
+    version = insights_version(product_id, db)
+    result = compute_insights(str(product_id), _get_product_events(product_id, db))
+    save_insights(product_id, result, version, db)
+    return result
 
 
 @router.get(

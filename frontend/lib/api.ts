@@ -62,7 +62,29 @@ export type IngestionJob = {
   error_summary: { errors?: { row: number | null; error: string }[] } | null;
 };
 
+export type Insight = {
+  insight_type: string;
+  severity: "high" | "medium";
+  title: string;
+  description: string;
+  evidence: {
+    measure: string;
+    start_date: string;
+    end_date: string;
+    groups: { label: string; count: number; total: number | null; pct: number | null }[];
+    p_value: number | null;
+  };
+  recommendation: { title: string; description: string; success_metric: string };
+};
+
+export type Insights = {
+  checks_run: number;
+  skipped: { check: string; reason: string }[];
+  insights: Insight[];
+};
+
 export type DashboardData = {
+  insights: Insights;
   overview: Overview;
   activation: Activation;
   features: Feature[];
@@ -137,7 +159,8 @@ export async function loadDashboard(
     overview = await get<Overview>("overview", query);
   }
 
-  const [activation, features, funnel, retention, jobs] = await Promise.all([
+  const [insights, activation, features, funnel, retention, jobs] = await Promise.all([
+    get<Insights>("insights"),
     get<Activation>("activation", query),
     get<{ features: Feature[] }>("features", query),
     get<{ steps: FunnelStep[] }>("funnel", query),
@@ -146,6 +169,7 @@ export async function loadDashboard(
   ]);
 
   return {
+    insights,
     overview,
     activation,
     features: features.features,

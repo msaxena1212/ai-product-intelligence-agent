@@ -2,7 +2,7 @@
 
 **Last checked:** 2026-12-26. This replaces the status sections of [AUDIT_REPORT.md](AUDIT_REPORT.md) (2026-10-18).
 
-**In short:** the analytics backend works. The dashboard works too. The AI features are not started. The project now runs on a local MariaDB database instead of Neon.
+**In short:** the analytics backend works. So do the dashboard and the rule-based insights. The AI features are not started. The project now runs on a local MariaDB database instead of Neon.
 
 ## 1. What is built
 
@@ -12,9 +12,10 @@
 | Products API | Create, list, get by ID or slug, delete | `backend/app/api/products.py` |
 | CSV ingestion | Validation, duplicate detection, row-level errors, job history | `backend/app/ingestion/`, `backend/app/api/ingestion.py` |
 | Analytics | DAU/WAU/MAU, activation, feature adoption, funnel, retention | `backend/app/analytics/metrics.py` |
-| Analytics API | 6 endpoints under `/api/v1/products/{id}/analytics` | `backend/app/api/analytics.py` |
-| Dashboard | Product picker, date range, metric cards, activity chart, funnel, adoption, retention, CSV import | `frontend/components/` |
-| Tests | 43 tests. They need a migrated database, and roll back everything they write | `backend/tests/` |
+| Analytics API | 7 endpoints under `/api/v1/products/{id}/analytics` | `backend/app/api/analytics.py` |
+| Insights | 5 checks that find problems and show the numbers behind them. See section 1.1 | `backend/app/analytics/insights.py` |
+| Dashboard | Insights, product picker, date range, metric cards, activity chart, funnel, adoption, retention, CSV import | `frontend/components/` |
+| Tests | 60 tests. They need a migrated database, and roll back everything they write | `backend/tests/` |
 | Demo data | `TaskFlow (demo)`: 400 invented users over 60 days | `scripts/generate_demo_data.py` |
 
 ### Checks run on 2026-12-26
@@ -24,12 +25,32 @@ The automated tests and schema check pass on the real local database. The other 
 | Check | Result |
 |---|---|
 | Migrations up, down and up again | Pass, and the models match the database |
-| Automated tests | 43 passed |
+| Automated tests | 60 passed |
 | Times on a server set to a non-UTC timezone | Saved and read correctly as UTC |
 | Product create, CSV upload, duplicate rejection, cascade delete | Pass |
 | Largest allowed CSV (100,000 rows) | Uploads in about 20 seconds |
 | Frontend lint, type-check and `next build` | Pass |
 | Dashboard in the browser | Checked on desktop and phone sizes, light and dark, with imports, bad files and the API switched off |
+
+### 1.1 How insights work
+
+`GET /api/v1/products/{id}/analytics/insights` runs these checks on all of a product's events:
+
+| Check | Reports a problem when |
+|---|---|
+| Weekly active users | The latest 7 days have at least 20% fewer people than the 7 days before |
+| Activation by platform | A platform activates at least 10 points fewer new users than the others |
+| Funnel drop-off | At least 40% of new users are lost between two steps |
+| Activation over time | Activation fell by at least 10 points between two-week periods |
+| New-user retention over time | The share returning within 7 days fell by at least 10 points between two-week periods |
+
+- **Enough data:** each group needs at least 30 people. A check that can't run says why.
+- **Chance:** comparisons must also pass a significance test (p at or below 0.01). The funnel check has no comparison, so it uses only its limit.
+- **Recent signups:** people whose first 7 days aren't complete are left out. This is why insight figures differ slightly from the metric cards.
+- **Event names:** all checks except weekly users need `signup_completed`, and some need `project_created` and `feature_used`.
+- **Saving:** results are kept in `insights` and `recommendations`, and replaced after an import. After changing a rule, increase `RULES_VERSION`.
+
+The limits are constants at the top of `backend/app/analytics/insights.py`. On generated data with an Android problem, the platform check found it in 105 of 107 datasets. With the problem removed, it raised a false alarm in 1 of 110.
 
 ## 2. What is pending
 
@@ -40,7 +61,7 @@ The automated tests and schema check pass on the real local database. The other 
 | 3 | Bug fixes | **Done**, apart from the items in section 3 |
 | 4 | Dashboard | **Done.** Funnel and activation use fixed event names: `signup_completed`, `project_created`, `feature_used` |
 | 5 | Demo data | **Done.** Loaded as `taskflow-demo` |
-| 6 | Insights and recommendations | Tables exist; no code reads or writes them |
+| 6 | Insights and recommendations | **Done**, with fixed rules and fixed advice |
 | 7 | LLM / agents / RAG | `agents/`, `llm/`, `rag/` are empty. Settings exist but nothing uses them |
 | 8 | Web research | Settings only |
 | 9 | Experiments, metrics history, subscriptions, sessions | Tables only |
@@ -110,7 +131,7 @@ If the script says the user already exists and it belongs to this project, run i
 | **2. Save and stabilise (done)** | Commit the backend, fix defects, make tests independent of existing data | Tests pass on an empty database |
 | **3. Demo data (done)** | Script in `scripts/` generating about 60 days of events for a few hundred users | Every chart has meaningful data |
 | **4. Dashboard (done)** | API client, product picker, metric cards, activity chart, funnel, retention table, feature list, CSV upload; loading, empty and error states | Upload a CSV in the browser and see the numbers change |
-| **5. Rule-based insights** | Detect funnel drop-offs, low activation and falling retention; save to `insights` and `recommendations`; add endpoints and a dashboard panel | Each insight shows the numbers behind it |
+| **5. Rule-based insights (done)** | Detect funnel drop-offs, low activation and falling retention; save to `insights` and `recommendations`; add endpoints and a dashboard panel | Each insight shows the numbers behind it |
 | **6. AI layer** | One LLM client in `app/llm/`; explain insights and answer questions using the existing analytics functions as tools | Every number in an answer comes from a tool result, and the app still works with `LLM_ENABLED=false` |
 | **7. Finish** | README, screenshots; login before any public deployment | A new developer can run it from the README |
 

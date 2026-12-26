@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 from pydantic import BaseModel, Field
 
 
@@ -80,6 +80,50 @@ class RetentionResponse(BaseModel):
     cohort_period: str = "day"
     average_retention: dict[str, Optional[float]] = {}
     cohorts: list[RetentionCohortItem] = []
+
+
+class InsightGroup(BaseModel):
+    label: str
+    count: int
+    total: Optional[int] = Field(None, description="Empty when the count stands alone")
+    pct: Optional[float] = None
+
+
+class InsightEvidence(BaseModel):
+    measure: str = Field(description="What the group counts mean")
+    start_date: str
+    end_date: str
+    groups: list[InsightGroup]
+    p_value: Optional[float] = Field(
+        None, description="Chance of a difference this large if nothing was going on"
+    )
+
+
+class InsightRecommendation(BaseModel):
+    title: str
+    description: str
+    success_metric: str
+
+
+class InsightItem(BaseModel):
+    insight_type: str
+    severity: Literal["high", "medium"]
+    title: str
+    description: str
+    evidence: InsightEvidence
+    recommendation: InsightRecommendation
+
+
+class SkippedCheck(BaseModel):
+    check: str
+    reason: str
+
+
+class InsightsResponse(BaseModel):
+    product_id: str
+    checks_run: int
+    skipped: list[SkippedCheck] = []
+    insights: list[InsightItem] = []
 
 
 class IngestionJobSummary(BaseModel):
