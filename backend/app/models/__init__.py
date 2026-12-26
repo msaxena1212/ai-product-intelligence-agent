@@ -1,3 +1,4 @@
+from app.models.account import Account, LoginSession
 from app.models.analytics import (
     Event,
     Experiment,
@@ -19,6 +20,8 @@ from app.models.product import (
 )
 
 __all__ = [
+    "Account",
+    "LoginSession",
     "Product",
     "ProductSource",
     "ProductFeature",
