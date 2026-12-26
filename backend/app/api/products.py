@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.database.session import get_db
 from app.models.product import Product
 from app.schemas.product import (
+    EventNamesUpdate,
     ProductCreate,
     ProductResponse,
 )
@@ -107,6 +108,32 @@ def get_product(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Product not found.",
         )
+
+    return product
+
+
+@router.put(
+    "/{product_id}/event-names",
+    response_model=ProductResponse,
+)
+def set_event_names(
+    product_id: UUID,
+    event_names: EventNamesUpdate,
+    db: Session = Depends(get_db),
+):
+    product = db.get(Product, product_id)
+
+    if not product:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Product not found.",
+        )
+
+    for field, value in event_names.model_dump().items():
+        setattr(product, field, value)
+
+    db.commit()
+    db.refresh(product)
 
     return product
 

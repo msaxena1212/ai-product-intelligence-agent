@@ -97,7 +97,7 @@ class TestPlatformGap:
 class TestFunnelDrop:
     def test_reports_the_biggest_loss(self):
         [insight] = _find(_signups("w", 0, 100, 35) + _end(20), "funnel_drop_off")
-        assert insight.title == "65% of new users stop after signing up"
+        assert insight.title == "65% of new users stop after “Signup completed”"
         assert insight.severity == "high"
         assert [g.count for g in insight.evidence.groups] == [100, 35, 35]
 
@@ -210,6 +210,73 @@ class TestInsightsAPI:
         assert client.get(url).json()["insights"] == []
         assert self._saved(Insight, uuid.UUID(pid)) == []
         assert self._saved(Recommendation, uuid.UUID(pid)) == []
+
+    def test_custom_event_names_give_the_same_results(self, client):
+        events = (
+            _signups("w", 0, 100, 60) + _signups("a", 0, 50, 10, "android") + _end(20)
+        )
+        renamed = {
+            "signup_completed": "Account opened",
+            "project_created": "first-order",
+            "feature_used": "browse",
+        }
+        for event in events:
+            event.event_name = renamed.get(event.event_name, event.event_name)
+
+        pid = self._new_product(client)
+        url = f"/api/v1/products/{pid}"
+        self._import(client, pid, events)
+        before = client.get(f"{url}/analytics/insights").json()
+        assert before["insights"] == []
+        assert len(before["skipped"]) == 5
+
+        response = client.put(
+            f"{url}/event-names",
+            json={
+                "signup_event": " Account opened ",
+                "activation_event": "first-order",
+                "usage_event": "browse",
+            },
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["signup_event"] == "Account opened"
+
+        # No new import: changing the names alone must refresh the results.
+        insights = client.get(f"{url}/analytics/insights").json()["insights"]
+        assert [i["insight_type"] for i in insights] == [
+            "platform_activation_gap",
+            "funnel_drop_off",
+        ]
+        assert "“First order”" in insights[1]["description"]
+        assert len(self._saved(Insight, uuid.UUID(pid))) == 2
+
+        activation = client.get(f"{url}/analytics/activation").json()
+        assert (activation["total_signups"], activation["activated_users"]) == (150, 70)
+        funnel = client.get(f"{url}/analytics/funnel").json()
+        assert [step["user_count"] for step in funnel["steps"]] == [150, 70, 70]
+        names = client.get(f"{url}/analytics/event-names").json()
+        assert names[0] == {"event_name": "Account opened", "users": 150}
+
+    def test_changed_names_replace_saved_insights(self, client):
+        pid = self._new_product(client)
+        url = f"/api/v1/products/{pid}"
+        self._import(client, pid, _signups("w", 0, 100, 35) + _end(20))
+        client.get(f"{url}/analytics/insights")
+        assert len(self._saved(Insight, uuid.UUID(pid))) == 1
+        client.put(
+            f"{url}/event-names",
+            json={"signup_event": "a", "activation_event": "b", "usage_event": "c"},
+        )
+        assert client.get(f"{url}/analytics/insights").json()["insights"] == []
+        assert self._saved(Insight, uuid.UUID(pid)) == []
+
+    def test_bad_event_names_are_rejected(self, client):
+        url = f"/api/v1/products/{self._new_product(client)}/event-names"
+        good = {"signup_event": "a", "activation_event": "b", "usage_event": "c"}
+        for bad in ({"usage_event": "a "}, {"signup_event": " "}, {"signup_event": "x" * 256}):
+            assert client.put(url, json=good | bad).status_code == 422
+        unknown = "/api/v1/products/00000000-0000-0000-0000-000000000000/event-names"
+        assert client.put(unknown, json=good).status_code == 404
 
     def test_unknown_product_returns_404(self, client):
         url = "/api/v1/products/00000000-0000-0000-0000-000000000000/analytics/insights"

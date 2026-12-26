@@ -26,7 +26,7 @@ The automated tests and schema check pass on the real local database. The other 
 | Check | Result |
 |---|---|
 | Migrations up, down and up again | Pass, and the models match the database |
-| Automated tests | 87 passed. They use a stand-in for the AI model |
+| Automated tests | 90 passed on 2026-12-27. They use a stand-in for the AI model |
 | Times on a server set to a non-UTC timezone | Saved and read correctly as UTC |
 | Product create, CSV upload, duplicate rejection, cascade delete | Pass |
 | Largest allowed CSV (100,000 rows) | Uploads in about 20 seconds |
@@ -48,8 +48,8 @@ The automated tests and schema check pass on the real local database. The other 
 - **Enough data:** each group needs at least 30 people. A check that can't run says why.
 - **Chance:** comparisons must also pass a significance test (p at or below 0.01). The funnel check has no comparison, so it uses only its limit.
 - **Recent signups:** people whose first 7 days aren't complete are left out. This is why insight figures differ slightly from the metric cards.
-- **Event names:** all checks except weekly users need `signup_completed`, and some need `project_created` and `feature_used`.
-- **Saving:** results are kept in `insights` and `recommendations`, and replaced after an import. After changing a rule, increase `RULES_VERSION`.
+- **Event names:** each product chooses which of its events mean signup, activation and feature use, in the "Event names" card on the dashboard (`PUT /api/v1/products/{id}/event-names`). The defaults are `signup_completed`, `project_created` and `feature_used`. All checks except weekly users need the signup event, and some need the others.
+- **Saving:** results are kept in `insights` and `recommendations`, and replaced after an import or a change of event names. After changing a rule, increase `RULES_VERSION`.
 
 The limits are constants at the top of `backend/app/analytics/insights.py`. On generated data with an Android problem, the platform check found it in 105 of 107 datasets. With the problem removed, it raised a false alarm in 1 of 110.
 
@@ -73,9 +73,9 @@ The number check can't catch every mistake: the model could still attach a corre
 | # | Item | Current state |
 |---|---|---|
 | 1 | Local database | **Done.** Running on MariaDB 13.1 with the demo data loaded |
-| 2 | Commit the backend | **Done**, on branch `backend-mariadb`. Not pushed |
+| 2 | Commit the backend | **Done**, merged into `main` |
 | 3 | Bug fixes | **Done**, apart from the items in section 3 |
-| 4 | Dashboard | **Done.** Funnel and activation use fixed event names: `signup_completed`, `project_created`, `feature_used` |
+| 4 | Dashboard | **Done**, with event names chosen per product |
 | 5 | Demo data | **Done.** Loaded as `taskflow-demo` |
 | 6 | Insights and recommendations | **Done**, with fixed rules and fixed advice |
 | 7 | AI question box | **Done** with local Ollama. `agents/` and `rag/` are empty |

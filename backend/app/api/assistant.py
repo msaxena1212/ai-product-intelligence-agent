@@ -32,7 +32,7 @@ def ask_question(
     request: QuestionRequest,
     db: Session = Depends(get_db),
 ):
-    _get_product_or_404(product_id, db)
+    names = _get_product_or_404(product_id, db).event_names
     events = _get_product_events(product_id, db)
     db.close()  # don't hold a database connection while the model works
 
@@ -43,7 +43,7 @@ def ask_question(
         )
     try:
         ollama.check_ready()
-        return answer_question(request.question, events)
+        return answer_question(request.question, events, names)
     except ollama.LLMError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)

@@ -19,6 +19,7 @@ import { ActivityChart } from "./activity-chart";
 import { Ask } from "./ask";
 import { BarList } from "./bar-list";
 import { Card, EmptyNote } from "./card";
+import { EventNamesCard, missingEvents } from "./event-names";
 import { Imports } from "./imports";
 import { InsightsPanel } from "./insights";
 import { NewProduct } from "./new-product";
@@ -77,6 +78,7 @@ export function Dashboard() {
   const reload = () => setRefresh((n) => n + 1);
   const error = productsError ?? (loading ? null : current?.error);
   const data = current?.data;
+  const product = products?.find((item) => item.id === productId);
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
@@ -138,9 +140,9 @@ export function Dashboard() {
           </div>
         ) : products?.length === 0 ? (
           <EmptyNote>No products yet. Create one, then import a CSV of its events.</EmptyNote>
-        ) : data && productId ? (
+        ) : data && product ? (
           <div className={`transition-opacity ${loading ? "opacity-50" : ""}`}>
-            <Panels key={productId} productId={productId} data={data} onImported={reload} />
+            <Panels key={product.id} product={product} data={data} onChanged={reload} />
           </div>
         ) : (
           <EmptyNote>Loading…</EmptyNote>
@@ -151,14 +153,15 @@ export function Dashboard() {
 }
 
 function Panels({
-  productId,
+  product,
   data,
-  onImported,
+  onChanged,
 }: {
-  productId: string;
+  product: Product;
   data: DashboardData;
-  onImported: () => void;
+  onChanged: () => void;
 }) {
+  const missing = missingEvents(product, data.events);
   // Imports stays in the same place in both cases, so the result of the first
   // import is still shown once the metrics appear.
   return (
@@ -167,12 +170,22 @@ function Panels({
         <EmptyNote>This product has no events yet. Import a CSV to see its metrics.</EmptyNote>
       ) : (
         <>
+          {missing.length > 0 && (
+            <p className="rounded-xl border border-line bg-surface p-5 text-sm">
+              ⚠ This product&apos;s data has no {missing.map((name) => `“${name}”`).join(" or ")} events,
+              so some figures are missing or wrong.{" "}
+              <a href="#event-names" className="underline">
+                Choose the right events
+              </a>
+            </p>
+          )}
           <InsightsPanel data={data.insights} />
-          <Ask productId={productId} />
+          <Ask productId={product.id} />
           <Metrics data={data} />
+          <EventNamesCard product={product} events={data.events} onSaved={onChanged} />
         </>
       )}
-      <Imports productId={productId} jobs={data.jobs} onImported={onImported} />
+      <Imports productId={product.id} jobs={data.jobs} onImported={onChanged} />
     </div>
   );
 }

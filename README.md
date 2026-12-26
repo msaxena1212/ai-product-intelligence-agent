@@ -1,6 +1,6 @@
 # AI Product Intelligence Agent
 
-Import product events from a CSV and see activity, activation, funnel, feature adoption and retention in a dashboard. It also points out problems, such as one platform activating fewer users, with the numbers behind each one.
+Import product events from a CSV and see activity, activation, funnel, feature adoption and retention in a dashboard. It also points out problems, such as one platform activating fewer users, with the numbers behind each one. If your events have other names, choose them under "Event names" on the dashboard.
 
 **Stack:** Next.js, FastAPI, SQLAlchemy, MariaDB. Status and plan: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
@@ -10,7 +10,7 @@ These screenshots use the invented demo data from `scripts/generate_demo_data.py
 
 **Insights** point out problems and show the numbers behind them:
 
-![Insights panel: new Android users activate less often, 27% against 65% on other platforms, and 46% of new users stop after signing up](docs/images/insights.png)
+![Insights panel: new Android users activate less often, 27% against 65% on other platforms, and 46% of new users stop after “Signup completed”](docs/images/insights.png)
 
 **Questions** are answered from calculated figures, with a comment from a local AI model:
 

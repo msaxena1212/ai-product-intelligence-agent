@@ -154,6 +154,11 @@ class AnswerResponse(BaseModel):
     )
 
 
+class EventCount(BaseModel):
+    event_name: str
+    users: int = Field(description="People with at least one of these events")
+
+
 class IngestionJobSummary(BaseModel):
     id: str
     product_id: str
