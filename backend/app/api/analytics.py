@@ -1,0 +1,202 @@
+from datetime import date, datetime, time, timedelta, timezone
+from typing import Optional
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.analytics import metrics
+from app.database.session import get_db
+from app.models.ingestion import IngestionJob, ProductEvent
+from app.models.product import Product
+from app.schemas.analytics import (
+    ActivationResponse,
+    FeatureAdoptionResponse,
+    FunnelResponse,
+    IngestionJobSummary,
+    OverviewResponse,
+    RetentionResponse,
+)
+
+
+router = APIRouter(
+    prefix="/products/{product_id}/analytics",
+    tags=["Product Analytics"],
+)
+
+
+def _get_product_or_404(product_id: UUID, db: Session) -> Product:
+    product = db.get(Product, product_id)
+    if not product:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Product not found.",
+        )
+    return product
+
+
+def _utc_midnight(day: date) -> datetime:
+    return datetime.combine(day, time.min, tzinfo=timezone.utc)
+
+
+def _get_product_events(
+    product_id: UUID,
+    db: Session,
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
+) -> list[ProductEvent]:
+    query = select(ProductEvent).where(ProductEvent.product_id == product_id)
+
+    if start_date:
+        query = query.where(ProductEvent.event_timestamp >= _utc_midnight(start_date))
+    if end_date:
+        # include full end_date
+        query = query.where(
+            ProductEvent.event_timestamp < _utc_midnight(end_date + timedelta(days=1))
+        )
+
+    query = query.order_by(ProductEvent.event_timestamp.asc())
+    return list(db.scalars(query).all())
+
+
+@router.get(
+    "/overview",
+    response_model=OverviewResponse,
+)
+def get_analytics_overview(
+    product_id: UUID,
+    start_date: Optional[date] = Query(None, description="Start date (YYYY-MM-DD)"),
+    end_date: Optional[date] = Query(None, description="End date (YYYY-MM-DD)"),
+    db: Session = Depends(get_db),
+):
+    _get_product_or_404(product_id, db)
+    events = _get_product_events(product_id, db, start_date=start_date, end_date=end_date)
+    return metrics.compute_overview(
+        product_id=str(product_id),
+        events=events,
+        start_date=start_date,
+        end_date=end_date,
+    )
+
+
+@router.get(
+    "/activation",
+    response_model=ActivationResponse,
+)
+def get_analytics_activation(
+    product_id: UUID,
+    signup_event: str = Query("signup_completed", description="Signup event name"),
+    activation_event: str = Query("project_created", description="Activation event name"),
+    attribution_window_days: int = Query(7, ge=1, le=90, description="Attribution window in days"),
+    db: Session = Depends(get_db),
+):
+    _get_product_or_404(product_id, db)
+    events = _get_product_events(product_id, db)
+    return metrics.compute_activation(
+        product_id=str(product_id),
+        events=events,
+        signup_event=signup_event,
+        activation_event=activation_event,
+        attribution_window_days=attribution_window_days,
+    )
+
+
+@router.get(
+    "/features",
+    response_model=FeatureAdoptionResponse,
+)
+def get_feature_adoption(
+    product_id: UUID,
+    start_date: Optional[date] = Query(None, description="Start date (YYYY-MM-DD)"),
+    end_date: Optional[date] = Query(None, description="End date (YYYY-MM-DD)"),
+    db: Session = Depends(get_db),
+):
+    _get_product_or_404(product_id, db)
+    events = _get_product_events(product_id, db, start_date=start_date, end_date=end_date)
+    return metrics.compute_feature_adoption(
+        product_id=str(product_id),
+        events=events,
+        start_date=start_date,
+        end_date=end_date,
+    )
+
+
+@router.get(
+    "/funnel",
+    response_model=FunnelResponse,
+)
+def get_conversion_funnel(
+    product_id: UUID,
+    steps: Optional[str] = Query(
+        "signup_completed,project_created,feature_used",
+        description="Comma-separated ordered funnel steps",
+    ),
+    db: Session = Depends(get_db),
+):
+    _get_product_or_404(product_id, db)
+    steps_list = [s.strip() for s in (steps or "").split(",") if s.strip()]
+    if not steps_list:
+        steps_list = ["signup_completed", "project_created", "feature_used"]
+
+    events = _get_product_events(product_id, db)
+    return metrics.compute_funnel(
+        product_id=str(product_id),
+        events=events,
+        steps=steps_list,
+    )
+
+
+@router.get(
+    "/retention",
+    response_model=RetentionResponse,
+)
+def get_cohort_retention(
+    product_id: UUID,
+    days: Optional[str] = Query("1,3,7,14,30", description="Comma-separated Day-N retention intervals"),
+    db: Session = Depends(get_db),
+):
+    _get_product_or_404(product_id, db)
+    days_list = [int(d.strip()) for d in (days or "").split(",") if d.strip().isdigit()]
+    if not days_list:
+        days_list = [1, 3, 7, 14, 30]
+
+    events = _get_product_events(product_id, db)
+    return metrics.compute_retention(
+        product_id=str(product_id),
+        events=events,
+        retention_days=days_list,
+    )
+
+
+@router.get(
+    "/jobs",
+    response_model=list[IngestionJobSummary],
+)
+def get_product_ingestion_jobs(
+    product_id: UUID,
+    db: Session = Depends(get_db),
+):
+    _get_product_or_404(product_id, db)
+    jobs = db.scalars(
+        select(IngestionJob)
+        .where(IngestionJob.product_id == product_id)
+        .order_by(IngestionJob.created_at.desc())
+        .limit(20)
+    ).all()
+
+    return [
+        IngestionJobSummary(
+            id=str(j.id),
+            product_id=str(j.product_id),
+            filename=j.filename,
+            status=j.status,
+            total_rows=j.total_rows,
+            accepted_rows=j.accepted_rows,
+            rejected_rows=j.rejected_rows,
+            created_at=j.created_at,
+            completed_at=j.completed_at,
+            error_summary=j.error_summary,
+        )
+        for j in jobs
+    ]
