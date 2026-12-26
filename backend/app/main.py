@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.analytics import router as analytics_router
+from app.api.assistant import router as assistant_router
 from app.api.ingestion import router as ingestion_router
 from app.api.products import router as products_router
 from app.config.settings import get_settings
@@ -44,6 +45,11 @@ app.include_router(
 
 app.include_router(
     analytics_router,
+    prefix=settings.api_v1_prefix,
+)
+
+app.include_router(
+    assistant_router,
     prefix=settings.api_v1_prefix,
 )
 

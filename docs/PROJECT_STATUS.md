@@ -2,7 +2,7 @@
 
 **Last checked:** 2026-12-26. This replaces the status sections of [AUDIT_REPORT.md](AUDIT_REPORT.md) (2026-10-18).
 
-**In short:** the analytics backend works. So do the dashboard and the rule-based insights. The AI features are not started. The project now runs on a local MariaDB database instead of Neon.
+**In short:** the analytics backend works. So do the dashboard, the rule-based insights and the AI question box, which uses a model running on this computer. The project now runs on a local MariaDB database instead of Neon.
 
 ## 1. What is built
 
@@ -14,8 +14,9 @@
 | Analytics | DAU/WAU/MAU, activation, feature adoption, funnel, retention | `backend/app/analytics/metrics.py` |
 | Analytics API | 7 endpoints under `/api/v1/products/{id}/analytics` | `backend/app/api/analytics.py` |
 | Insights | 5 checks that find problems and show the numbers behind them. See section 1.1 | `backend/app/analytics/insights.py` |
-| Dashboard | Insights, product picker, date range, metric cards, activity chart, funnel, adoption, retention, CSV import | `frontend/components/` |
-| Tests | 60 tests. They need a migrated database, and roll back everything they write | `backend/tests/` |
+| Dashboard | Insights, question box, product picker, date range, metric cards, activity chart, funnel, adoption, retention, CSV import | `frontend/components/` |
+| AI question box | Answers questions about a product from computed figures, using Ollama. See section 1.2 | `backend/app/services/assistant.py`, `backend/app/llm/` |
+| Tests | 87 tests. They need a migrated database, and roll back everything they write | `backend/tests/` |
 | Demo data | `TaskFlow (demo)`: 400 invented users over 60 days | `scripts/generate_demo_data.py` |
 
 ### Checks run on 2026-12-26
@@ -25,7 +26,7 @@ The automated tests and schema check pass on the real local database. The other 
 | Check | Result |
 |---|---|
 | Migrations up, down and up again | Pass, and the models match the database |
-| Automated tests | 60 passed |
+| Automated tests | 87 passed. They use a stand-in for the AI model |
 | Times on a server set to a non-UTC timezone | Saved and read correctly as UTC |
 | Product create, CSV upload, duplicate rejection, cascade delete | Pass |
 | Largest allowed CSV (100,000 rows) | Uploads in about 20 seconds |
@@ -52,6 +53,21 @@ The automated tests and schema check pass on the real local database. The other 
 
 The limits are constants at the top of `backend/app/analytics/insights.py`. On generated data with an Android problem, the platform check found it in 105 of 107 datasets. With the problem removed, it raised a false alarm in 1 of 110.
 
+### 1.2 How the AI question box works
+
+`POST /api/v1/products/{id}/ask` takes a question and does this:
+
+1. The model picks a topic from a fixed list. Questions about anything else are declined.
+2. Code works out the period from the question ("week" is 7 days, "month" is 30, otherwise all data), computes the figures, and writes a one-line summary with the main conclusion.
+3. That summary is the answer. The model adds a comment that fits the question, using only those figures. The dashboard shows both, with the figures underneath.
+4. If the comment contains a number that isn't in the figures, it is left out.
+
+The number check can't catch every mistake: the model could still attach a correct number to the wrong thing, or misjudge the question. That is why the calculated answer comes first.
+
+**Setup:** install [Ollama](https://ollama.com/download), run `ollama pull llama3.2:3b`, set `LLM_ENABLED=true` in `backend/.env`, and restart the API. Everything else works without it.
+
+**Tried on 2026-12-26 and 27** with 15 questions on the demo data, on a 2-core Ryzen 3 3200U without a usable graphics card. After fixes made along the way, each question got a correct calculated answer or was rightly declined. The questions were also used to find the problems, so expect some new wordings to be misunderstood. Answers took about 15 to 25 seconds, and about 40 when the model had to load first. Comments were mostly right but sometimes unhelpful.
+
 ## 2. What is pending
 
 | # | Item | Current state |
@@ -62,7 +78,7 @@ The limits are constants at the top of `backend/app/analytics/insights.py`. On g
 | 4 | Dashboard | **Done.** Funnel and activation use fixed event names: `signup_completed`, `project_created`, `feature_used` |
 | 5 | Demo data | **Done.** Loaded as `taskflow-demo` |
 | 6 | Insights and recommendations | **Done**, with fixed rules and fixed advice |
-| 7 | LLM / agents / RAG | `agents/`, `llm/`, `rag/` are empty. Settings exist but nothing uses them |
+| 7 | AI question box | **Done** with local Ollama. `agents/` and `rag/` are empty |
 | 8 | Web research | Settings only |
 | 9 | Experiments, metrics history, subscriptions, sessions | Tables only |
 | 10 | Login / access control | None. Anyone who can reach the API can delete a product |
@@ -132,11 +148,11 @@ If the script says the user already exists and it belongs to this project, run i
 | **3. Demo data (done)** | Script in `scripts/` generating about 60 days of events for a few hundred users | Every chart has meaningful data |
 | **4. Dashboard (done)** | API client, product picker, metric cards, activity chart, funnel, retention table, feature list, CSV upload; loading, empty and error states | Upload a CSV in the browser and see the numbers change |
 | **5. Rule-based insights (done)** | Detect funnel drop-offs, low activation and falling retention; save to `insights` and `recommendations`; add endpoints and a dashboard panel | Each insight shows the numbers behind it |
-| **6. AI layer** | One LLM client in `app/llm/`; explain insights and answer questions using the existing analytics functions as tools | Every number in an answer comes from a tool result, and the app still works with `LLM_ENABLED=false` |
+| **6. AI layer (done)** | One LLM client in `app/llm/`; explain insights and answer questions using the existing analytics functions as tools | Every number in an answer comes from a tool result, and the app still works with `LLM_ENABLED=false` |
 | **7. Finish** | README, screenshots; login before any public deployment | A new developer can run it from the README |
 
 Phases 1 to 4 give a complete demo. Phases 5 and 6 are what make it an "AI agent". Leave RAG, web research, experiments and subscriptions until after that.
 
-### Decision needed before phase 6
+### AI service
 
-The settings assume Ollama, which is not installed here. Choose between local Ollama (free, needs suitable hardware) and a hosted API (easier to run, paid per use).
+Local Ollama was chosen: it is free, and data stays on this computer. A hosted service would give better answers; `backend/app/llm/ollama.py` is the only file that talks to the model.

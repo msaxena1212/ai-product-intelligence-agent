@@ -16,6 +16,7 @@ import {
   humanize,
 } from "@/lib/format";
 import { ActivityChart } from "./activity-chart";
+import { Ask } from "./ask";
 import { BarList } from "./bar-list";
 import { Card, EmptyNote } from "./card";
 import { Imports } from "./imports";
@@ -167,6 +168,7 @@ function Panels({
       ) : (
         <>
           <InsightsPanel data={data.insights} />
+          <Ask productId={productId} />
           <Metrics data={data} />
         </>
       )}

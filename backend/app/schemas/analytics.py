@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Any, Literal, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class DailyActivityItem(BaseModel):
@@ -124,6 +124,34 @@ class InsightsResponse(BaseModel):
     checks_run: int
     skipped: list[SkippedCheck] = []
     insights: list[InsightItem] = []
+
+
+class AssistantStatus(BaseModel):
+    ready: bool
+    model: str
+    reason: Optional[str] = None
+
+
+class QuestionRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    question: str = Field(min_length=3, max_length=300)
+
+
+class Fact(BaseModel):
+    label: str
+    value: str
+
+
+class AnswerResponse(BaseModel):
+    answer: str = Field(description="Worked out by code, not by the model")
+    comment: Optional[str] = Field(None, description="The model's own wording")
+    topic: Optional[str] = None
+    period: Optional[str] = None
+    facts: list[Fact] = Field([], description="The figures the answer is based on")
+    withheld: bool = Field(
+        False, description="The comment had a number that isn't in the facts"
+    )
 
 
 class IngestionJobSummary(BaseModel):

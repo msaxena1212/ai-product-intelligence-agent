@@ -33,6 +33,16 @@ cd ..\frontend
 npm install
 ```
 
+## AI answers (optional)
+
+The question box needs [Ollama](https://ollama.com/download) and a 2 GB model, both free. Your data stays on your computer.
+
+```powershell
+ollama pull llama3.2:3b
+```
+
+Then set `LLM_ENABLED=true` in `backend/.env` and restart the API.
+
 ## Tests
 
 From `backend/`, with the database running:

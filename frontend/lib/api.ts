@@ -93,6 +93,19 @@ export type DashboardData = {
   jobs: IngestionJob[];
 };
 
+export type AssistantStatus = { ready: boolean; model: string; reason: string | null };
+
+export type Answer = {
+  /** Worked out by code. */
+  answer: string;
+  /** The model's own wording. */
+  comment: string | null;
+  period: string | null;
+  facts: { label: string; value: string }[];
+  /** The model's comment had a number that isn't in the figures. */
+  withheld: boolean;
+};
+
 /** Number of days up to the newest event, or null for everything. */
 export type RangeDays = 7 | 30 | null;
 
@@ -138,6 +151,18 @@ export function uploadCsv(productId: string, file: File) {
   return request<IngestionJob>(`/products/${productId}/ingestion/csv`, {
     method: "POST",
     body: form,
+  });
+}
+
+export function getAssistantStatus(signal?: AbortSignal) {
+  return request<AssistantStatus>("/assistant/status", { signal });
+}
+
+export function askQuestion(productId: string, question: string) {
+  return request<Answer>(`/products/${productId}/ask`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ question }),
   });
 }
 
