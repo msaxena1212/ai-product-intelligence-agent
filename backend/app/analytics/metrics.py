@@ -44,13 +44,23 @@ def _to_utc_date(dt: datetime) -> date:
     return dt.astimezone(timezone.utc).date()
 
 
+def _in_range(day: date, start_date: date | None, end_date: date | None) -> bool:
+    return not (
+        (start_date and day < start_date) or (end_date and day > end_date)
+    )
+
+
 def compute_overview(
     product_id: str,
     events: Sequence[Any],
     start_date: date | None = None,
     end_date: date | None = None,
 ) -> OverviewResponse:
-    """Compute active users (DAU, WAU, MAU), stickiness ratio, and daily activity trends."""
+    """Compute active users (DAU, WAU, MAU), stickiness ratio, and daily activity trends.
+
+    Totals and the trend cover the selected dates. WAU and MAU always look back
+    a full 7 and 30 days, so pass events from before start_date as well.
+    """
     if not events:
         return OverviewResponse(
             product_id=product_id,
@@ -67,11 +77,13 @@ def compute_overview(
 
     # Filter by date range if provided
     filtered_events = []
+    rolling_users: dict[date, set[str]] = defaultdict(set)
     for ev in events:
         ev_date = _to_utc_date(ev.event_timestamp)
-        if start_date and ev_date < start_date:
-            continue
         if end_date and ev_date > end_date:
+            continue
+        rolling_users[ev_date].add(str(ev.user_id))
+        if start_date and ev_date < start_date:
             continue
         filtered_events.append((ev_date, str(ev.user_id), ev))
 
@@ -127,7 +139,7 @@ def compute_overview(
     # WAU is distinct users in the 7 days ending at latest_date
     wau_start = latest_date - timedelta(days=6)
     wau_users: set[str] = set()
-    for d, users in daily_users.items():
+    for d, users in rolling_users.items():
         if wau_start <= d <= latest_date:
             wau_users.update(users)
     wau = len(wau_users)
@@ -135,7 +147,7 @@ def compute_overview(
     # MAU is distinct users in the 30 days ending at latest_date
     mau_start = latest_date - timedelta(days=29)
     mau_users: set[str] = set()
-    for d, users in daily_users.items():
+    for d, users in rolling_users.items():
         if mau_start <= d <= latest_date:
             mau_users.update(users)
     mau = len(mau_users)
@@ -163,8 +175,13 @@ def compute_activation(
     signup_event: str = "signup_completed",
     activation_event: str = "project_created",
     attribution_window_days: int = 7,
+    start_date: date | None = None,
+    end_date: date | None = None,
 ) -> ActivationResponse:
-    """Compute activation rate for users who signed up and completed activation within attribution window."""
+    """Compute activation rate for users who signed up and completed activation within attribution window.
+
+    The dates select users by signup day; their later events still count.
+    """
     if not events:
         return ActivationResponse(
             product_id=product_id,
@@ -199,6 +216,12 @@ def compute_activation(
     if not signups:
         for uid, ev_list in user_events.items():
             signups[uid] = ev_list[0][0]
+
+    signups = {
+        uid: ts
+        for uid, ts in signups.items()
+        if _in_range(_to_utc_date(ts), start_date, end_date)
+    }
 
     total_signups = len(signups)
     if total_signups == 0:
@@ -331,10 +354,13 @@ def compute_funnel(
     product_id: str,
     events: Sequence[Any],
     steps: list[str] | None = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
 ) -> FunnelResponse:
     """Compute chronologically ordered multi-step conversion funnel.
     
     A user qualifies for step i only if they completed step i-1 at or before step i's timestamp.
+    The dates select users by the day they entered the funnel.
     """
     if not steps:
         steps = ["signup_completed", "project_created", "feature_used"]
@@ -378,6 +404,10 @@ def compute_funnel(
 
         for ts, name in ev_list:
             if step_idx < len(steps) and name == steps[step_idx] and ts >= last_step_ts:
+                if step_idx == 0 and not _in_range(
+                    _to_utc_date(ts), start_date, end_date
+                ):
+                    break
                 step_users_count[step_idx] += 1
                 last_step_ts = ts
                 step_idx += 1
@@ -431,8 +461,13 @@ def compute_retention(
     product_id: str,
     events: Sequence[Any],
     retention_days: list[int] | None = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
 ) -> RetentionResponse:
-    """Compute Day-N cohort retention matrix with protection for immature cohorts."""
+    """Compute Day-N cohort retention matrix with protection for immature cohorts.
+
+    The dates select cohorts by the day users were first seen.
+    """
     if retention_days is None:
         retention_days = [1, 3, 7, 14, 30]
 
@@ -477,6 +512,8 @@ def compute_retention(
     retention_counts: dict[int, int] = defaultdict(int)
 
     for cohort_date in sorted(cohort_users.keys()):
+        if not _in_range(cohort_date, start_date, end_date):
+            continue
         users = cohort_users[cohort_date]
         cohort_size = len(users)
         day_retention_dict: dict[str, float | None] = {}

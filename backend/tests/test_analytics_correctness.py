@@ -4,7 +4,7 @@ Tests verify DAU/WAU/MAU, activation cohorts, feature adoption,
 chronological funnels, Day-N retention, and edge cases against hand-calculated fixtures.
 """
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from types import SimpleNamespace
 import pytest
 
@@ -234,3 +234,45 @@ class TestCohortRetention:
         assert cohort_oct4.retention_by_day["day_1"] is None
         assert cohort_oct4.retention_by_day["day_3"] is None
         assert cohort_oct4.retention_by_day["day_7"] is None
+
+
+class TestDateRange:
+    EVENTS = [
+        # u1 signs up before the range, u2 inside it, u3 after it.
+        _ev("u1", "signup_completed", "2026-10-01T10:00:00Z"),
+        _ev("u1", "project_created", "2026-10-10T10:00:00Z"),
+        _ev("u2", "signup_completed", "2026-10-10T10:00:00Z"),
+        _ev("u2", "project_created", "2026-10-12T10:00:00Z"),
+        _ev("u3", "signup_completed", "2026-10-13T10:00:00Z"),
+    ]
+    RANGE = {"start_date": date(2026, 10, 9), "end_date": date(2026, 10, 11)}
+
+    def test_overview_rolling_windows_look_back_before_start(self):
+        res = compute_overview("prod-1", self.EVENTS, **self.RANGE)
+        assert res.total_events == 2
+        assert res.dau == 2
+        only_u1_before = self.EVENTS[:1] + self.EVENTS[2:3]
+        res = compute_overview("prod-1", only_u1_before, **self.RANGE)
+        assert res.total_users == 1
+        assert res.mau == 2  # u1 was active 9 days earlier
+
+    def test_activation_selects_by_signup_date(self):
+        res = compute_activation("prod-1", self.EVENTS, **self.RANGE)
+        assert res.total_signups == 1
+        assert res.activated_users == 1  # activation after end_date still counts
+
+    def test_funnel_selects_by_entry_date(self):
+        res = compute_funnel(
+            "prod-1",
+            self.EVENTS,
+            steps=["signup_completed", "project_created"],
+            **self.RANGE,
+        )
+        assert [s.user_count for s in res.steps] == [1, 1]
+
+    def test_retention_selects_by_first_seen_date(self):
+        res = compute_retention(
+            "prod-1", self.EVENTS, retention_days=[2], **self.RANGE
+        )
+        assert [c.cohort_date for c in res.cohorts] == ["2026-10-10"]
+        assert res.cohorts[0].retention_by_day["day_2"] == 100.0

@@ -2,7 +2,7 @@
 
 **Last checked:** 2026-12-26. This replaces the status sections of [AUDIT_REPORT.md](AUDIT_REPORT.md) (2026-10-18).
 
-**In short:** the analytics backend works. The dashboard and all AI features are not started. The project now runs on a local MariaDB database instead of Neon.
+**In short:** the analytics backend works. The dashboard works too. The AI features are not started. The project now runs on a local MariaDB database instead of Neon.
 
 ## 1. What is built
 
@@ -13,7 +13,8 @@
 | CSV ingestion | Validation, duplicate detection, row-level errors, job history | `backend/app/ingestion/`, `backend/app/api/ingestion.py` |
 | Analytics | DAU/WAU/MAU, activation, feature adoption, funnel, retention | `backend/app/analytics/metrics.py` |
 | Analytics API | 6 endpoints under `/api/v1/products/{id}/analytics` | `backend/app/api/analytics.py` |
-| Tests | 39 tests. They need a migrated database, and roll back everything they write | `backend/tests/` |
+| Dashboard | Product picker, date range, metric cards, activity chart, funnel, adoption, retention, CSV import | `frontend/components/` |
+| Tests | 43 tests. They need a migrated database, and roll back everything they write | `backend/tests/` |
 | Demo data | `TaskFlow (demo)`: 400 invented users over 60 days | `scripts/generate_demo_data.py` |
 
 ### Checks run on 2026-12-26
@@ -23,11 +24,12 @@ The automated tests and schema check pass on the real local database. The other 
 | Check | Result |
 |---|---|
 | Migrations up, down and up again | Pass, and the models match the database |
-| Automated tests | 39 passed |
+| Automated tests | 43 passed |
 | Times on a server set to a non-UTC timezone | Saved and read correctly as UTC |
 | Product create, CSV upload, duplicate rejection, cascade delete | Pass |
 | Largest allowed CSV (100,000 rows) | Uploads in about 20 seconds |
-| Frontend lint and `next build` | Pass, but only the starter page exists |
+| Frontend lint, type-check and `next build` | Pass |
+| Dashboard in the browser | Checked on desktop and phone sizes, light and dark, with imports, bad files and the API switched off |
 
 ## 2. What is pending
 
@@ -36,14 +38,14 @@ The automated tests and schema check pass on the real local database. The other 
 | 1 | Local database | **Done.** Running on MariaDB 13.1 with the demo data loaded |
 | 2 | Commit the backend | **Done**, on branch `backend-mariadb`. Not pushed |
 | 3 | Bug fixes | **Done**, apart from the items in section 3 |
-| 4 | Dashboard | `frontend/app/page.tsx` is the default Next.js page |
+| 4 | Dashboard | **Done.** Funnel and activation use fixed event names: `signup_completed`, `project_created`, `feature_used` |
 | 5 | Demo data | **Done.** Loaded as `taskflow-demo` |
 | 6 | Insights and recommendations | Tables exist; no code reads or writes them |
 | 7 | LLM / agents / RAG | `agents/`, `llm/`, `rag/` are empty. Settings exist but nothing uses them |
 | 8 | Web research | Settings only |
 | 9 | Experiments, metrics history, subscriptions, sessions | Tables only |
 | 10 | Login / access control | None. Anyone who can reach the API can delete a product |
-| 11 | Root README and run instructions | Missing |
+| 11 | Root README and run instructions | **Done** |
 
 ## 3. Known defects
 
@@ -107,7 +109,7 @@ If the script says the user already exists and it belongs to this project, run i
 | **1. Local database (done)** | Section 4 | All tests pass against local MariaDB |
 | **2. Save and stabilise (done)** | Commit the backend, fix defects, make tests independent of existing data | Tests pass on an empty database |
 | **3. Demo data (done)** | Script in `scripts/` generating about 60 days of events for a few hundred users | Every chart has meaningful data |
-| **4. Dashboard** | API client, product picker, metric cards, activity chart, funnel, retention table, feature list, CSV upload; loading, empty and error states | Upload a CSV in the browser and see the numbers change |
+| **4. Dashboard (done)** | API client, product picker, metric cards, activity chart, funnel, retention table, feature list, CSV upload; loading, empty and error states | Upload a CSV in the browser and see the numbers change |
 | **5. Rule-based insights** | Detect funnel drop-offs, low activation and falling retention; save to `insights` and `recommendations`; add endpoints and a dashboard panel | Each insight shows the numbers behind it |
 | **6. AI layer** | One LLM client in `app/llm/`; explain insights and answer questions using the existing analytics functions as tools | Every number in an answer comes from a tool result, and the app still works with `LLM_ENABLED=false` |
 | **7. Finish** | README, screenshots; login before any public deployment | A new developer can run it from the README |
