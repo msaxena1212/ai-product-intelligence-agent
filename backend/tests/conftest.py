@@ -10,14 +10,30 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.api.auth import require_account
 from app.database.session import engine, get_db
 from app.main import app
+from app.models import Account
 
 SAMPLE_CSV = Path(__file__).resolve().parent.parent / "sample_product_events.csv"
 
 
 @pytest.fixture
-def client():
+def client(anonymous_client):
+    """An API client that counts as signed in."""
+    app.dependency_overrides[require_account] = lambda: Account(email="test@example.com")
+    yield anonymous_client
+    app.dependency_overrides.pop(require_account, None)
+
+
+@pytest.fixture
+def anonymous_client(db_session):
+    yield TestClient(app)
+
+
+@pytest.fixture
+def db_session():
+    """A session for tests; the API uses the same transaction."""
     with engine.connect() as connection:
         transaction = connection.begin()
 
@@ -32,7 +48,10 @@ def client():
 
         app.dependency_overrides[get_db] = get_test_db
         try:
-            yield TestClient(app)
+            with Session(
+                bind=connection, join_transaction_mode="create_savepoint"
+            ) as session:
+                yield session
         finally:
             app.dependency_overrides.pop(get_db, None)
             transaction.rollback()

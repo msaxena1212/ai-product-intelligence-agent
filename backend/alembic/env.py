@@ -10,6 +10,7 @@ from app.database.base import Base
 
 # Import all models so Alembic can discover
 # their tables through Base.metadata.
+from app.models.account import Account, LoginSession  # noqa: F401
 from app.models.analytics import (  # noqa: F401
     Event,
     Experiment,

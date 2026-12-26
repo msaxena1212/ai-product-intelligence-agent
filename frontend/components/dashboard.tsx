@@ -24,6 +24,7 @@ import { Imports } from "./imports";
 import { InsightsPanel } from "./insights";
 import { NewProduct } from "./new-product";
 import { RetentionTable } from "./retention-table";
+import { SignOut } from "./sign-in";
 
 const RANGES: { label: string; days: RangeDays }[] = [
   { label: "Last 7 days", days: 7 },
@@ -34,7 +35,7 @@ const MAX_FEATURES = 8;
 
 type Loaded = { key: string; productId: string; data?: DashboardData; error?: string };
 
-export function Dashboard() {
+export function Dashboard({ email, onSignedOut }: { email: string; onSignedOut: () => void }) {
   const [products, setProducts] = useState<Product[] | null>(null);
   const [productsError, setProductsError] = useState<string | null>(null);
   const [productId, setProductId] = useState<string | null>(null);
@@ -82,7 +83,10 @@ export function Dashboard() {
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
-      <h1 className="text-2xl font-semibold">Product Intelligence</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">Product Intelligence</h1>
+        <SignOut email={email} onSignedOut={onSignedOut} />
+      </div>
 
       <div className="mt-5 flex flex-wrap items-center gap-3">
         {products && products.length > 0 && (

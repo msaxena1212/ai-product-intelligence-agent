@@ -36,7 +36,7 @@ In a second terminal, start the dashboard from `frontend/`:
 npm run dev
 ```
 
-Open <http://localhost:3000>. The API documentation is at <http://localhost:8000/docs>.
+Open <http://localhost:3000> and sign in. The API documentation is at <http://localhost:8000/docs>.
 
 ## First-time install
 
@@ -48,6 +48,17 @@ Copy-Item .env.example .env
 cd ..\frontend
 npm install
 ```
+
+## Accounts
+
+There is no public sign-up. With the database running, create an account from `backend/`; it asks for a password:
+
+```powershell
+.venv\Scripts\python.exe -m alembic upgrade head
+.venv\Scripts\python.exe -m app.accounts add you@example.com
+```
+
+`password`, `remove` and `list` work the same way. Everyone with an account can see and change every product.
 
 ## AI answers (optional)
 

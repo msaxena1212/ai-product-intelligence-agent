@@ -1,5 +1,12 @@
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000/api/v1";
+/** By default, the API on the same host name as this page: the browser only
+ * sends the sign-in cookie when both are on the same site. */
+const apiUrl = () =>
+  process.env.NEXT_PUBLIC_API_URL || `http://${window.location.hostname}:8000/api/v1`;
+
+/** Fired on `window` when the API says the session has ended. */
+export const SIGNED_OUT = "signed-out";
+
+export type Account = { email: string };
 
 /** Which of the product's own events mark each step. */
 export type EventNames = {
@@ -131,16 +138,36 @@ function errorMessage(status: number, body: unknown): string {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${API_URL}${path}`, init);
+    response = await fetch(`${apiUrl()}${path}`, { ...init, credentials: "include" });
   } catch (error) {
     if (init?.signal?.aborted) throw error;
     throw new Error(
-      `Can't reach the API at ${API_URL}. Check that the backend is running.`,
+      `Can't reach the API at ${apiUrl()}. Check that the backend is running.`,
     );
   }
   const body = await response.json().catch(() => null);
+  if (response.status === 401 && path !== "/auth/login") {
+    window.dispatchEvent(new Event(SIGNED_OUT));
+  }
   if (!response.ok) throw new Error(errorMessage(response.status, body));
   return body as T;
+}
+
+/** The signed-in account, or null. */
+export function getAccount(signal?: AbortSignal) {
+  return request<Account | null>("/auth/me", { signal });
+}
+
+export function signIn(email: string, password: string) {
+  return request<Account>("/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export function signOut() {
+  return request<null>("/auth/logout", { method: "POST" });
 }
 
 export function listProducts(signal?: AbortSignal) {
