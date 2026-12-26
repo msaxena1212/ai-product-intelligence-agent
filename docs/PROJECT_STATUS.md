@@ -149,7 +149,7 @@ If the script says the user already exists and it belongs to this project, run i
 | **4. Dashboard (done)** | API client, product picker, metric cards, activity chart, funnel, retention table, feature list, CSV upload; loading, empty and error states | Upload a CSV in the browser and see the numbers change |
 | **5. Rule-based insights (done)** | Detect funnel drop-offs, low activation and falling retention; save to `insights` and `recommendations`; add endpoints and a dashboard panel | Each insight shows the numbers behind it |
 | **6. AI layer (done)** | One LLM client in `app/llm/`; explain insights and answer questions using the existing analytics functions as tools | Every number in an answer comes from a tool result, and the app still works with `LLM_ENABLED=false` |
-| **7. Finish** | README, screenshots; login before any public deployment | A new developer can run it from the README |
+| **7. Finish** | README and screenshots (done); login before any public deployment | A new developer can run it from the README |
 
 Phases 1 to 4 give a complete demo. Phases 5 and 6 are what make it an "AI agent". Leave RAG, web research, experiments and subscriptions until after that.
 

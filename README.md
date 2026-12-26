@@ -4,6 +4,22 @@ Import product events from a CSV and see activity, activation, funnel, feature a
 
 **Stack:** Next.js, FastAPI, SQLAlchemy, MariaDB. Status and plan: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
+## What it looks like
+
+These screenshots use the invented demo data from `scripts/generate_demo_data.py`.
+
+**Insights** point out problems and show the numbers behind them:
+
+![Insights panel: new Android users activate less often, 27% against 65% on other platforms, and 46% of new users stop after signing up](docs/images/insights.png)
+
+**Questions** are answered from calculated figures, with a comment from a local AI model:
+
+![Question box comparing activation by platform: Web 65%, iOS 58%, Android 27%](docs/images/question.png)
+
+**Metrics** cover activity, the conversion funnel, feature adoption and retention:
+
+![Dashboard with headline numbers, a daily active users chart, the conversion funnel, feature adoption and a weekly retention table](docs/images/dashboard.png)
+
 ## Run it
 
 You need the database set up once: see [section 4 of the status document](docs/PROJECT_STATUS.md#4-moving-to-local-mariadb).
