@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Callable, Sequence
 
+from app.analytics.events import DEFAULT_EVENTS, EventNames, event_label
 from app.analytics.metrics import _to_utc_date
 from app.schemas.analytics import (
     InsightEvidence,
@@ -28,22 +29,8 @@ from app.schemas.analytics import (
 )
 
 # Bump when a rule changes, so saved insights are replaced.
-RULES_VERSION = 1
+RULES_VERSION = 2
 
-SIGNUP = "signup_completed"
-ACTIVATION = "project_created"
-USAGE = "feature_used"
-STEP_TEXT = {
-    SIGNUP: "signing up",
-    ACTIVATION: "creating a project",
-    USAGE: "using a feature",
-}
-STEP_VERB = {ACTIVATION: "create a project", USAGE: "use a feature"}
-STEP_LABEL = {
-    SIGNUP: "Signed up",
-    ACTIVATION: "Created a project",
-    USAGE: "Used a feature",
-}
 PLATFORM_LABEL = {"android": "Android", "ios": "iOS", "web": "Web"}
 
 WINDOW_DAYS = 7  # time each new user gets to act
@@ -76,6 +63,7 @@ class NewUser:
 class Dataset:
     first_day: date
     last_day: date
+    names: EventNames
     event_names: set[str]
     daily_users: dict[date, set[str]]
     new_users: list[NewUser]  # only those with a complete first week
@@ -107,24 +95,24 @@ def _group(label: str, count: int, total: int) -> InsightGroup:
     return InsightGroup(label=label, count=count, total=total, pct=_pct(count, total))
 
 
-def _prepare(events: Sequence[Any]) -> Dataset:
+def _prepare(events: Sequence[Any], names: EventNames) -> Dataset:
     by_user: dict[str, list[tuple[datetime, str, str | None]]] = defaultdict(list)
     daily_users: dict[date, set[str]] = defaultdict(set)
-    names: set[str] = set()
+    found: set[str] = set()
     for event in events:
         ts = event.event_timestamp
         if ts.tzinfo is None:
             ts = ts.replace(tzinfo=timezone.utc)
         by_user[str(event.user_id)].append((ts, event.event_name, event.platform))
         daily_users[_to_utc_date(ts)].add(str(event.user_id))
-        names.add(event.event_name)
+        found.add(event.event_name)
 
     last_day = max(daily_users)
     window = timedelta(days=WINDOW_DAYS)
     new_users = []
     for history in by_user.values():
         history.sort(key=lambda item: item[0])
-        signup = next((item for item in history if item[1] == SIGNUP), None)
+        signup = next((item for item in history if item[1] == names.signup), None)
         if signup is None:
             continue
         signup_ts, _, platform = signup
@@ -137,7 +125,7 @@ def _prepare(events: Sequence[Any]) -> Dataset:
             (
                 ts
                 for ts, name, _ in history
-                if name == ACTIVATION and signup_ts <= ts <= signup_ts + window
+                if name == names.activation and signup_ts <= ts <= signup_ts + window
             ),
             None,
         )
@@ -148,7 +136,7 @@ def _prepare(events: Sequence[Any]) -> Dataset:
                 activated=activated_at is not None,
                 used_feature=activated_at is not None
                 and any(
-                    name == USAGE and activated_at <= ts <= signup_ts + window
+                    name == names.usage and activated_at <= ts <= signup_ts + window
                     for ts, name, _ in history
                 ),
                 returned=any(
@@ -157,7 +145,7 @@ def _prepare(events: Sequence[Any]) -> Dataset:
             )
         )
 
-    return Dataset(min(daily_users), last_day, names, daily_users, new_users)
+    return Dataset(min(daily_users), last_day, names, found, daily_users, new_users)
 
 
 def _recent_new_users(data: Dataset) -> list[NewUser]:
@@ -179,12 +167,12 @@ def _signup_period(users: list[NewUser]) -> dict[str, str]:
 
 
 def _funnel_drop(data: Dataset) -> InsightItem | None:
-    data.require_events(SIGNUP, ACTIVATION, USAGE)
+    data.require_events(*data.names)
     users = _recent_new_users(data)
     counts = [
-        (SIGNUP, len(users)),
-        (ACTIVATION, sum(u.activated for u in users)),
-        (USAGE, sum(u.used_feature for u in users)),
+        (event_label(data.names.signup), len(users)),
+        (event_label(data.names.activation), sum(u.activated for u in users)),
+        (event_label(data.names.usage), sum(u.used_feature for u in users)),
     ]
     drops = [
         (100.0 - _pct(after, before), step, before, next_step, after)
@@ -198,34 +186,34 @@ def _funnel_drop(data: Dataset) -> InsightItem | None:
     return InsightItem(
         insight_type="funnel_drop_off",
         severity="high" if drop >= FUNNEL_DROP_HIGH_PCT else "medium",
-        title=f"{drop:.0f}% of new users stop after {STEP_TEXT[step]}",
+        title=f"{drop:.0f}% of new users stop after “{step}”",
         description=(
-            f"{before - after:,} of {before:,} people didn't go on to "
-            f"{STEP_VERB[next_step]} "
+            f"{before - after:,} of {before:,} people didn't reach "
+            f"“{next_step}” "
             f"within {WINDOW_DAYS} days of signing up. "
             "This is the biggest loss between steps."
         ),
         evidence=InsightEvidence(
             measure=f"New users reaching each step within {WINDOW_DAYS} days of signing up",
-            groups=[_group(STEP_LABEL[name], n, len(users)) for name, n in counts],
+            groups=[_group(name, n, len(users)) for name, n in counts],
             **_signup_period(users),
         ),
         recommendation=InsightRecommendation(
-            title=f"Make {STEP_TEXT[next_step]} the obvious next step",
+            title=f"Make “{next_step}” the obvious next step",
             description=(
-                f"Go through the product as a new user from {STEP_TEXT[step]} to "
-                f"{STEP_TEXT[next_step]}, and remove anything that isn't needed. "
+                f"Go through the product as a new user from “{step}” to "
+                f"“{next_step}”, and remove anything that isn't needed. "
                 "Ask a few people who stopped there why they did."
             ),
             success_metric=(
-                f"Share of new users {STEP_TEXT[next_step]} within {WINDOW_DAYS} days"
+                f"Share of new users reaching “{next_step}” within {WINDOW_DAYS} days"
             ),
         ),
     )
 
 
 def _platform_gap(data: Dataset) -> list[InsightItem]:
-    data.require_events(SIGNUP, ACTIVATION)
+    data.require_events(data.names.signup, data.names.activation)
     users = [u for u in _recent_new_users(data) if u.platform]
     totals: dict[str, int] = defaultdict(int)
     activated: dict[str, int] = defaultdict(int)
@@ -259,13 +247,16 @@ def _platform_gap(data: Dataset) -> list[InsightItem]:
                 severity="high" if gap >= GAP_HIGH_POINTS else "medium",
                 title=f"New {label} users activate less often",
                 description=(
-                    f"{_pct(count, total):.0f}% created a project within "
+                    f"{_pct(count, total):.0f}% activated within "
                     f"{WINDOW_DAYS} days, against {_pct(other_count, other_total):.0f}% "
                     f"on other platforms. At the same rate, about {extra:,} more "
                     f"{label} users would have activated."
                 ),
                 evidence=InsightEvidence(
-                    measure=f"New users who created a project within {WINDOW_DAYS} days",
+                    measure=(
+                        f"New users who reached “{event_label(data.names.activation)}” "
+                        f"within {WINDOW_DAYS} days"
+                    ),
                     groups=[
                         _group(PLATFORM_LABEL.get(p, p), activated[p], totals[p])
                         for p in sorted(totals, key=lambda p: -totals[p])
@@ -274,7 +265,7 @@ def _platform_gap(data: Dataset) -> list[InsightItem]:
                     **_signup_period(users),
                 ),
                 recommendation=InsightRecommendation(
-                    title=f"Test signing up and creating a project on {label}",
+                    title=f"Test signing up and activating on {label}",
                     description=(
                         f"Do it on a real {label} device and note where it is slower "
                         "or different from the other platforms. Check crash and error "
@@ -344,13 +335,13 @@ def _new_user_trend(
 
 
 def _activation_drop(data: Dataset) -> InsightItem | None:
-    data.require_events(SIGNUP, ACTIVATION)
+    data.require_events(data.names.signup, data.names.activation)
     return _new_user_trend(
         data,
         lambda user: user.activated,
         insight_type="activation_drop",
         title="Activation is falling",
-        action=f"created a project within {WINDOW_DAYS} days",
+        action=f"activated within {WINDOW_DAYS} days",
         recommendation=InsightRecommendation(
             title="Look at what changed for new users",
             description=(
@@ -364,7 +355,7 @@ def _activation_drop(data: Dataset) -> InsightItem | None:
 
 
 def _retention_drop(data: Dataset) -> InsightItem | None:
-    data.require_events(SIGNUP)
+    data.require_events(data.names.signup)
     return _new_user_trend(
         data,
         lambda user: user.returned,
@@ -449,11 +440,13 @@ INSIGHT_TYPES = (
 )
 
 
-def compute_insights(product_id: str, events: Sequence[Any]) -> InsightsResponse:
+def compute_insights(
+    product_id: str, events: Sequence[Any], names: EventNames = DEFAULT_EVENTS
+) -> InsightsResponse:
     """Run every check on all of a product's events, most serious first."""
     insights: list[InsightItem] = []
     skipped: list[SkippedCheck] = []
-    data = _prepare(events) if events else None
+    data = _prepare(events, names) if events else None
     for name, check in CHECKS.items():
         try:
             if data is None:

@@ -3,7 +3,7 @@ from typing import Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import Row, select
+from sqlalchemy import Row, func, select
 from sqlalchemy.orm import Session
 
 from app.analytics import metrics
@@ -13,6 +13,7 @@ from app.models.ingestion import IngestionJob, ProductEvent
 from app.models.product import Product
 from app.schemas.analytics import (
     ActivationResponse,
+    EventCount,
     FeatureAdoptionResponse,
     FunnelResponse,
     IngestionJobSummary,
@@ -97,20 +98,20 @@ def get_analytics_overview(
 )
 def get_analytics_activation(
     product_id: UUID,
-    signup_event: str = Query("signup_completed", description="Signup event name"),
-    activation_event: str = Query("project_created", description="Activation event name"),
+    signup_event: Optional[str] = Query(None, description="Defaults to the product's setting"),
+    activation_event: Optional[str] = Query(None, description="Defaults to the product's setting"),
     attribution_window_days: int = Query(7, ge=1, le=90, description="Attribution window in days"),
     start_date: Optional[date] = Query(None, description="First signup date (YYYY-MM-DD)"),
     end_date: Optional[date] = Query(None, description="Last signup date (YYYY-MM-DD)"),
     db: Session = Depends(get_db),
 ):
-    _get_product_or_404(product_id, db)
+    product = _get_product_or_404(product_id, db)
     events = _get_product_events(product_id, db)
     return metrics.compute_activation(
         product_id=str(product_id),
         events=events,
-        signup_event=signup_event,
-        activation_event=activation_event,
+        signup_event=signup_event or product.signup_event,
+        activation_event=activation_event or product.activation_event,
         attribution_window_days=attribution_window_days,
         start_date=start_date,
         end_date=end_date,
@@ -144,17 +145,17 @@ def get_feature_adoption(
 def get_conversion_funnel(
     product_id: UUID,
     steps: Optional[str] = Query(
-        "signup_completed,project_created,feature_used",
-        description="Comma-separated ordered funnel steps",
+        None,
+        description="Comma-separated ordered steps. Defaults to the product's event names",
     ),
     start_date: Optional[date] = Query(None, description="First entry date (YYYY-MM-DD)"),
     end_date: Optional[date] = Query(None, description="Last entry date (YYYY-MM-DD)"),
     db: Session = Depends(get_db),
 ):
-    _get_product_or_404(product_id, db)
+    product = _get_product_or_404(product_id, db)
     steps_list = [s.strip() for s in (steps or "").split(",") if s.strip()]
     if not steps_list:
-        steps_list = ["signup_completed", "project_created", "feature_used"]
+        steps_list = list(product.event_names)
 
     events = _get_product_events(product_id, db)
     return metrics.compute_funnel(
@@ -204,11 +205,35 @@ def get_product_insights(
 
     The results are also kept in the insights and recommendations tables.
     """
-    _get_product_or_404(product_id, db)
-    version = insights_version(product_id, db)
-    result = compute_insights(str(product_id), _get_product_events(product_id, db))
+    product = _get_product_or_404(product_id, db)
+    names = product.event_names
+    version = insights_version(product_id, names, db)
+    result = compute_insights(
+        str(product_id), _get_product_events(product_id, db), names
+    )
     save_insights(product_id, result, version, db)
     return result
+
+
+@router.get(
+    "/event-names",
+    response_model=list[EventCount],
+)
+def get_event_names(
+    product_id: UUID,
+    db: Session = Depends(get_db),
+):
+    """Every event name in the product's data, most people first."""
+    _get_product_or_404(product_id, db)
+    users = func.count(ProductEvent.user_id.distinct())
+    rows = db.execute(
+        select(ProductEvent.event_name, users)
+        .where(ProductEvent.product_id == product_id)
+        .group_by(ProductEvent.event_name)
+        .order_by(users.desc(), ProductEvent.event_name)
+        .limit(200)
+    )
+    return [EventCount(event_name=name, users=count) for name, count in rows]
 
 
 @router.get(

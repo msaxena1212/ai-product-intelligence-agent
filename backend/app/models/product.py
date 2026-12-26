@@ -5,6 +5,7 @@ from sqlalchemy import JSON, ForeignKey, String, Text, Uuid, func
 from sqlalchemy.dialects.mysql import MEDIUMTEXT
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.analytics.events import DEFAULT_EVENTS, EventNames
 from app.database.base import Base
 from app.database.types import UTCDateTime
 
@@ -60,6 +61,25 @@ class Product(Base):
         nullable=True,
     )
 
+    # Which of the product's own events mean signup, activation and feature use.
+    signup_event: Mapped[str] = mapped_column(
+        String(255),
+        server_default=DEFAULT_EVENTS.signup,
+        nullable=False,
+    )
+
+    activation_event: Mapped[str] = mapped_column(
+        String(255),
+        server_default=DEFAULT_EVENTS.activation,
+        nullable=False,
+    )
+
+    usage_event: Mapped[str] = mapped_column(
+        String(255),
+        server_default=DEFAULT_EVENTS.usage,
+        nullable=False,
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         UTCDateTime,
         server_default=func.now(6),
@@ -72,6 +92,10 @@ class Product(Base):
         onupdate=func.now(6),
         nullable=False,
     )
+
+    @property
+    def event_names(self) -> EventNames:
+        return EventNames(self.signup_event, self.activation_event, self.usage_event)
 
     sources: Mapped[list["ProductSource"]] = relationship(
         back_populates="product",

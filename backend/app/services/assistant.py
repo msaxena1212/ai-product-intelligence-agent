@@ -16,6 +16,7 @@ from datetime import date, timedelta
 from typing import Any, Sequence
 
 from app.analytics import metrics
+from app.analytics.events import DEFAULT_EVENTS, EventNames, event_label
 from app.analytics.insights import PLATFORM_LABEL, compute_insights
 from app.llm import ollama
 from app.schemas.analytics import AnswerResponse, Fact
@@ -83,15 +84,11 @@ def _percent(value: float) -> str:
     return f"{value:.0f}%" if value >= 10 or value == 0 else f"{value:.1f}%"
 
 
-def _words(name: str) -> str:
-    return name.replace("_", " ").replace("-", " ").strip().capitalize()
-
-
 def _summary(text: str) -> Fact:
     return Fact(label="Summary", value=text)
 
 
-def _usage(events, start, end) -> list[Fact]:
+def _usage(events, start, end, names=DEFAULT_EVENTS) -> list[Fact]:
     now = metrics.compute_overview("", events, start, end)
 
     def active(first: date, last: date) -> int:
@@ -133,15 +130,17 @@ def _usage(events, start, end) -> list[Fact]:
     return [_summary(summary), *facts]
 
 
-def _activation(events, start, end) -> list[Fact]:
-    result = metrics.compute_activation("", events, start_date=start, end_date=end)
+def _activation(events, start, end, names=DEFAULT_EVENTS) -> list[Fact]:
+    result = metrics.compute_activation(
+        "", events, names.signup, names.activation, start_date=start, end_date=end
+    )
     if not result.total_signups:
         return []
     summary = f"{_percent(result.activation_rate_pct)} of new users activated"
     facts = [
         Fact(label="New users", value=f"{result.total_signups:,}"),
         Fact(
-            label="Activated (created a project within 7 days)",
+            label=f"Activated ({event_label(names.activation)} within 7 days)",
             value=f"{result.activated_users:,}, which is {_percent(result.activation_rate_pct)}",
         ),
     ]
@@ -157,7 +156,12 @@ def _activation(events, start, end) -> list[Fact]:
     if len(by_platform) > 1:
         for name, platform_events in sorted(by_platform.items()):
             part = metrics.compute_activation(
-                "", platform_events, start_date=start, end_date=end
+                "",
+                platform_events,
+                names.signup,
+                names.activation,
+                start_date=start,
+                end_date=end,
             )
             if part.total_signups:
                 rates.append((part.activation_rate_pct, PLATFORM_LABEL.get(name, name)))
@@ -175,22 +179,22 @@ def _activation(events, start, end) -> list[Fact]:
     return [_summary(summary), *facts]
 
 
-def _features(events, start, end) -> list[Fact]:
+def _features(events, start, end, names=DEFAULT_EVENTS) -> list[Fact]:
     result = metrics.compute_feature_adoption("", events, start, end)
     if not result.features:
         return []
     most, least = result.features[:3], result.features[-1]
     summary = "Most used, in order: " + ", ".join(
-        f"{_words(item.feature_name)} ({_percent(item.adoption_rate_pct)})" for item in most
+        f"{event_label(item.feature_name)} ({_percent(item.adoption_rate_pct)})" for item in most
     )
     if len(result.features) > 3:
         summary += (
-            f". Least used: {_words(least.feature_name)} "
+            f". Least used: {event_label(least.feature_name)} "
             f"({_percent(least.adoption_rate_pct)})"
         )
     facts = [
         Fact(
-            label=_words(item.feature_name),
+            label=event_label(item.feature_name),
             value=f"used by {_percent(item.adoption_rate_pct)} of active users "
             f"({item.unique_users:,} people)",
         )
@@ -199,8 +203,8 @@ def _features(events, start, end) -> list[Fact]:
     return [_summary(summary), *facts]
 
 
-def _funnel(events, start, end) -> list[Fact]:
-    result = metrics.compute_funnel("", events, start_date=start, end_date=end)
+def _funnel(events, start, end, names=DEFAULT_EVENTS) -> list[Fact]:
+    result = metrics.compute_funnel("", events, list(names), start_date=start, end_date=end)
     if not result.total_entered:
         return []
     worst = max(
@@ -210,8 +214,8 @@ def _funnel(events, start, end) -> list[Fact]:
     before, after = result.steps[worst - 1], result.steps[worst]
     facts = [
         _summary(
-            f"The biggest loss is between {_words(before.step_name)} and "
-            f"{_words(after.step_name)}: {before.user_count - after.user_count:,} of "
+            f"The biggest loss is between {event_label(before.step_name)} and "
+            f"{event_label(after.step_name)}: {before.user_count - after.user_count:,} of "
             f"{before.user_count:,} people ({_percent(after.drop_off_pct)}) stop there"
         )
     ]
@@ -222,11 +226,11 @@ def _funnel(events, start, end) -> list[Fact]:
                 f", {_percent(step.conversion_from_prev_pct)} of the previous step "
                 f"({_percent(step.drop_off_pct)} lost)"
             )
-        facts.append(Fact(label=f"Step {step.step_order}, {_words(step.step_name)}", value=value))
+        facts.append(Fact(label=f"Step {step.step_order}, {event_label(step.step_name)}", value=value))
     return facts
 
 
-def _retention(events, start, end) -> list[Fact]:
+def _retention(events, start, end, names=DEFAULT_EVENTS) -> list[Fact]:
     result = metrics.compute_retention("", events, start_date=start, end_date=end)
     facts, rates = [], []
     for day in (1, 3, 7, 14, 30):
@@ -254,8 +258,8 @@ def _retention(events, start, end) -> list[Fact]:
     return [_summary(summary), *facts]
 
 
-def _problems(events, start, end) -> list[Fact]:
-    result = compute_insights("", events)
+def _problems(events, start, end, names=DEFAULT_EVENTS) -> list[Fact]:
+    result = compute_insights("", events, names)
     if not result.insights:
         return [_summary(f"No problems found by the {result.checks_run} checks that ran")]
     first = result.insights[0]
@@ -295,7 +299,9 @@ def numbers_are_supported(text: str, facts: list[Fact], period: str) -> bool:
     return _numbers(text) <= known
 
 
-def answer_question(question: str, events: Sequence[Any]) -> AnswerResponse:
+def answer_question(
+    question: str, events: Sequence[Any], names: EventNames = DEFAULT_EVENTS
+) -> AnswerResponse:
     """Raises LLMError when the model can't be used."""
     if not events:
         return AnswerResponse(answer="This product has no events yet. Import a CSV first.")
@@ -311,7 +317,7 @@ def answer_question(question: str, events: Sequence[Any]) -> AnswerResponse:
     start: date = max(first, end - timedelta(days=days - 1)) if days else first
     period = f"{start:%b} {start.day} – {end:%b} {end.day}, {end.year}"
 
-    facts = FACTS[topic](events, start, end)
+    facts = FACTS[topic](events, start, end, names)
     if not facts:
         return AnswerResponse(
             answer="There isn't enough data in this period to answer that.",

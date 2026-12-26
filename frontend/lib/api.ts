@@ -1,7 +1,16 @@
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000/api/v1";
 
-export type Product = { id: string; name: string; slug: string };
+/** Which of the product's own events mark each step. */
+export type EventNames = {
+  signup_event: string;
+  activation_event: string;
+  usage_event: string;
+};
+
+export type Product = EventNames & { id: string; name: string; slug: string };
+
+export type EventCount = { event_name: string; users: number };
 
 export type DailyActivity = {
   date: string;
@@ -91,6 +100,7 @@ export type DashboardData = {
   funnel: FunnelStep[];
   cohorts: Cohort[];
   jobs: IngestionJob[];
+  events: EventCount[];
 };
 
 export type AssistantStatus = { ready: boolean; model: string; reason: string | null };
@@ -112,7 +122,7 @@ export type RangeDays = 7 | 30 | null;
 function errorMessage(status: number, body: unknown): string {
   const detail = (body as { detail?: unknown } | null)?.detail;
   if (typeof detail === "string") return detail;
-  if (Array.isArray(detail) && detail[0]?.msg) return String(detail[0].msg);
+  if (Array.isArray(detail) && detail[0]?.msg) return String(detail[0].msg).replace(/^Value error, /, "");
   const message = (detail as { message?: unknown } | undefined)?.message;
   if (typeof message === "string") return message;
   return `The API returned an error (${status}).`;
@@ -142,6 +152,14 @@ export function createProduct(name: string, slug: string) {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name, slug }),
+  });
+}
+
+export function saveEventNames(productId: string, names: EventNames) {
+  return request<Product>(`/products/${productId}/event-names`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(names),
   });
 }
 
@@ -184,13 +202,14 @@ export async function loadDashboard(
     overview = await get<Overview>("overview", query);
   }
 
-  const [insights, activation, features, funnel, retention, jobs] = await Promise.all([
+  const [insights, activation, features, funnel, retention, jobs, events] = await Promise.all([
     get<Insights>("insights"),
     get<Activation>("activation", query),
     get<{ features: Feature[] }>("features", query),
     get<{ steps: FunnelStep[] }>("funnel", query),
     get<{ cohorts: Cohort[] }>("retention", query),
     get<IngestionJob[]>("jobs"),
+    get<EventCount[]>("event-names"),
   ]);
 
   return {
@@ -201,5 +220,6 @@ export async function loadDashboard(
     funnel: funnel.steps,
     cohorts: retention.cohorts,
     jobs,
+    events,
   };
 }

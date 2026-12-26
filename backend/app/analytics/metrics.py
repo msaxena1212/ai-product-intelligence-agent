@@ -15,6 +15,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from typing import Any, Sequence
 
+from app.analytics.events import DEFAULT_EVENTS
 from app.schemas.analytics import (
     ActivationMilestone,
     ActivationResponse,
@@ -172,8 +173,8 @@ def compute_overview(
 def compute_activation(
     product_id: str,
     events: Sequence[Any],
-    signup_event: str = "signup_completed",
-    activation_event: str = "project_created",
+    signup_event: str = DEFAULT_EVENTS.signup,
+    activation_event: str = DEFAULT_EVENTS.activation,
     attribution_window_days: int = 7,
     start_date: date | None = None,
     end_date: date | None = None,
@@ -363,7 +364,7 @@ def compute_funnel(
     The dates select users by the day they entered the funnel.
     """
     if not steps:
-        steps = ["signup_completed", "project_created", "feature_used"]
+        steps = list(DEFAULT_EVENTS)
 
     if not events:
         empty_steps = [
