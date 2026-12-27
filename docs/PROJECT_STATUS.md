@@ -48,7 +48,7 @@ The automated tests and schema check pass on the real local database. The other 
 - **Enough data:** each group needs at least 30 people. A check that can't run says why.
 - **Chance:** comparisons must also pass a significance test (p at or below 0.01). The funnel check has no comparison, so it uses only its limit.
 - **Recent signups:** people whose first 7 days aren't complete are left out. This is why insight figures differ slightly from the metric cards.
-- **Event names:** each product chooses which of its events mean signup, activation and feature use, in the "Event names" card on the dashboard (`PUT /api/v1/products/{id}/event-names`). The defaults are `signup_completed`, `project_created` and `feature_used`. All checks except weekly users need the signup event, and some need the others.
+- **Event names:** each product chooses which of its events mean signup, activation and feature use, in the "Event names" card on the Data page (`PUT /api/v1/products/{id}/event-names`). The defaults are `signup_completed`, `project_created` and `feature_used`. All checks except weekly users need the signup event, and some need the others.
 - **Saving:** results are kept in `insights` and `recommendations`, and replaced after an import or a change of event names. After changing a rule, increase `RULES_VERSION`.
 
 The limits are constants at the top of `backend/app/analytics/insights.py`. On generated data with an Android problem, the platform check found it in 105 of 107 datasets. With the problem removed, it raised a false alarm in 1 of 110.

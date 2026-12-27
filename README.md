@@ -1,6 +1,6 @@
 # AI Product Intelligence Agent
 
-Import product events from a CSV and see activity, activation, funnel, feature adoption and retention in a dashboard. It also points out problems, such as one platform activating fewer users, with the numbers behind each one. If your events have other names, choose them under "Event names" on the dashboard.
+Import product events from a CSV and see activity, activation, funnel, feature adoption and retention in a dashboard. It also points out problems, such as one platform activating fewer users, with the numbers behind each one. If your events have other names, choose them under "Event names" on the Data page.
 
 **Stack:** Next.js, FastAPI, SQLAlchemy, MariaDB. Status and plan: [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md).
 
@@ -8,17 +8,21 @@ Import product events from a CSV and see activity, activation, funnel, feature a
 
 These screenshots use the invented demo data from `scripts/generate_demo_data.py`.
 
-**Insights** point out problems and show the numbers behind them:
+The **overview** shows activity and the problems worth a look:
 
-![Insights panel: new Android users activate less often, 27% against 65% on other platforms, and 46% of new users stop after “Signup completed”](docs/images/insights.png)
+![Overview page with a sidebar, six coloured cards of headline numbers, a daily active users chart and two findings: new Android users activate less often, and 46% of new users stop after “Signup completed”](docs/images/dashboard.png)
+
+**Insights** show the numbers behind each problem and suggest what to try:
+
+![Insights page: 27% of new Android users activate against 65% on other platforms, and 46% of new users stop after “Signup completed”](docs/images/insights.png)
+
+**Funnel & retention** covers the conversion funnel, feature adoption and who comes back:
+
+![Funnel and retention page with a conversion funnel, feature adoption bars and a weekly retention table](docs/images/funnel.png)
 
 **Questions** are answered from calculated figures, with a comment from a local AI model:
 
-![Question box comparing activation by platform: Web 65%, iOS 58%, Android 27%](docs/images/question.png)
-
-**Metrics** cover activity, the conversion funnel, feature adoption and retention:
-
-![Dashboard with headline numbers, a daily active users chart, the conversion funnel, feature adoption and a weekly retention table](docs/images/dashboard.png)
+![Question page comparing activation by platform: Web 65%, iOS 58%, Android 27%](docs/images/question.png)
 
 ## Run it
 

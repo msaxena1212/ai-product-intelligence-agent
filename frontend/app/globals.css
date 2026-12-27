@@ -2,14 +2,45 @@
 
 :root {
   color-scheme: light;
-  --page: #f9f9f9;
+  --page: #f4f6fb;
   --surface: #ffffff;
-  --ink: #191919;
-  --muted: #666666;
-  --line: rgba(11, 11, 11, 0.1);
-  --grid: #e7e7e7;
-  --axis: #c2c2c2;
+  --ink: #182033;
+  --muted: #5a647a;
+  --line: #e0e5ef;
+  --grid: #e8ecf4;
+  --axis: #b9c2d3;
   --series: #257de0;
+
+  /* Other chart colours, one per chart */
+  --series-violet: #7a4fd6;
+  --series-teal: #00897a;
+
+  /* Headline cards: white text, the same in both themes */
+  --card-blue: #1d63c4;
+  --card-cyan: #0b7490;
+  --card-teal: #0a7a6c;
+  --card-violet: #6b43c7;
+  --card-pink: #b8327e;
+  --card-indigo: #4450c4;
+
+  /* Buttons and links */
+  --accent: #1d63c4;
+  --accent-ink: #ffffff;
+  --accent-text: #1d63c4;
+
+  /* Priority labels, always shown with an icon and words */
+  --high: #fde4df;
+  --high-ink: #97220f;
+  --medium: #fcefcb;
+  --medium-ink: #6f4a00;
+
+  /* Sidebar */
+  --nav: #ffffff;
+  --nav-ink: #182033;
+  --nav-muted: #5a647a;
+  --nav-active: #e6effc;
+  --nav-line: #b9c2d3;
+  --nav-mark: #1d63c4;
 
   /* Retention heat scale: 1 is lowest, 6 is highest. */
   --heat-1: #cce3fd;
@@ -29,14 +60,30 @@
 @media (prefers-color-scheme: dark) {
   :root {
     color-scheme: dark;
-    --page: #0b0b0b;
-    --surface: #191919;
-    --ink: #efefef;
-    --muted: #9c9c9c;
-    --line: rgba(255, 255, 255, 0.1);
-    --grid: #303030;
-    --axis: #474747;
+    --page: #0d111b;
+    --surface: #161c29;
+    --ink: #e9edf6;
+    --muted: #9aa5ba;
+    --line: #283144;
+    --grid: #283144;
+    --axis: #48546c;
     --series: #338ced;
+
+    --accent: #4a94ee;
+    --accent-ink: #07172e;
+    --accent-text: #7db4f7;
+    --high: #4a1c14;
+    --high-ink: #ffc4b8;
+    --medium: #40300a;
+    --medium-ink: #f7d98a;
+    --nav: #121826;
+    --nav-ink: #e9edf6;
+    --nav-muted: #9aa5ba;
+    --nav-active: #1d2b45;
+    --nav-line: #48546c;
+    --nav-mark: #7db4f7;
+    --series-violet: #9a78ea;
+    --series-teal: #1f9f98;
 
     --heat-1: #0e3d7e;
     --heat-2: #1757ac;
@@ -62,6 +109,25 @@
   --color-grid: var(--grid);
   --color-axis: var(--axis);
   --color-series: var(--series);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-text: var(--accent-text);
+  --color-high: var(--high);
+  --color-high-ink: var(--high-ink);
+  --color-medium: var(--medium);
+  --color-medium-ink: var(--medium-ink);
+  --color-nav: var(--nav);
+  --color-nav-ink: var(--nav-ink);
+  --color-nav-muted: var(--nav-muted);
+  --color-nav-active: var(--nav-active);
+  --color-nav-line: var(--nav-line);
+  --color-nav-mark: var(--nav-mark);
+  --color-card-blue: var(--card-blue);
+  --color-card-cyan: var(--card-cyan);
+  --color-card-teal: var(--card-teal);
+  --color-card-violet: var(--card-violet);
+  --color-card-pink: var(--card-pink);
+  --color-card-indigo: var(--card-indigo);
   --font-sans: var(--font-geist-sans), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), monospace;
 }
@@ -73,11 +139,18 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--series);
+  outline: 2px solid var(--accent-text);
   outline-offset: 2px;
 }
 
+.on-nav :focus-visible {
+  outline-color: var(--nav-mark);
+}
+
 @layer components {
+  .panel {
+    @apply rounded-xl border border-line bg-surface;
+  }
   .button,
   .button-primary {
     @apply cursor-pointer rounded-md border border-axis bg-surface px-3 py-1.5 text-sm disabled:cursor-default disabled:opacity-60;
@@ -86,6 +159,6 @@ body {
     @apply bg-page;
   }
   .button-primary {
-    @apply border-ink bg-ink text-surface;
+    @apply border-accent bg-accent font-medium text-accent-ink;
   }
 }

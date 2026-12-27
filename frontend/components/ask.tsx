@@ -52,9 +52,8 @@ export function Ask({ productId }: { productId: string }) {
   }
 
   return (
-    <section aria-label="Ask a question" className="min-w-0 rounded-xl border border-line bg-surface p-5">
-      <h2 className="font-semibold">Ask a question</h2>
-      <p className="mt-0.5 text-sm text-muted">
+    <section aria-label="Ask a question" className="min-w-0 panel p-5">
+      <p className="text-sm text-muted">
         Answers are calculated from this product&apos;s data. An AI model
         {status?.ready ? ` (${status.model})` : ""} on this computer adds a comment, which can be
         wrong.
@@ -122,7 +121,7 @@ export function Ask({ productId }: { productId: string }) {
           )}
           <div aria-live="polite">
             {error && <p className="mt-2">✕ {error}</p>}
-            {answer && <p className="mt-2 text-base">{answer.answer}</p>}
+            {answer && <p className="mt-2 text-lg font-semibold">{answer.answer}</p>}
             {answer?.comment && (
               <p className="mt-2 whitespace-pre-line">
                 <span className="text-muted">AI comment:</span> {answer.comment}
