@@ -6,9 +6,8 @@ export function InsightsPanel({ data }: { data: Insights }) {
   const { insights, skipped, checks_run: checksRun } = data;
 
   return (
-    <section aria-label="Insights" className="min-w-0 rounded-xl border border-line bg-surface p-5">
-      <h2 className="font-semibold">Insights</h2>
-      <p className="mt-0.5 text-sm text-muted">
+    <section aria-label="Insights" className="min-w-0 panel p-5">
+      <p className="text-sm text-muted">
         Problems found in all imported data, whatever date range is selected
       </p>
 
@@ -44,6 +43,18 @@ export function InsightsPanel({ data }: { data: Insights }) {
   );
 }
 
+export function Severity({ level }: { level: Insight["severity"] }) {
+  return (
+    <span
+      className={`inline-block rounded px-2 py-0.5 text-xs font-medium whitespace-nowrap ${
+        level === "high" ? "bg-high text-high-ink" : "bg-medium text-medium-ink"
+      }`}
+    >
+      {level === "high" ? "▲ High priority" : "■ Medium priority"}
+    </span>
+  );
+}
+
 function InsightRow({ insight }: { insight: Insight }) {
   const { evidence, recommendation } = insight;
   const largest = Math.max(1, ...evidence.groups.map((group) => group.count));
@@ -51,12 +62,10 @@ function InsightRow({ insight }: { insight: Insight }) {
   return (
     <li className="grid gap-x-8 gap-y-4 py-5 lg:grid-cols-2">
       <div>
-        <p className="text-xs text-muted">
-          {insight.severity === "high" ? "▲ High priority" : "■ Medium priority"}
-        </p>
-        <h3 className="mt-1 font-medium">{insight.title}</h3>
+        <Severity level={insight.severity} />
+        <h3 className="mt-2 text-lg font-semibold">{insight.title}</h3>
         <p className="mt-1 text-sm">{insight.description}</p>
-        <p className="mt-3 text-sm">
+        <p className="mt-4 border-t border-line pt-4 text-sm">
           <span className="font-medium">Try this: {recommendation.title}.</span>{" "}
           <span className="text-muted">{recommendation.description}</span>
         </p>

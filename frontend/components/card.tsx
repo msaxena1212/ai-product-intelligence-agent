@@ -23,7 +23,7 @@ export function Card({
   return (
     <section
       aria-label={title}
-      className={`min-w-0 rounded-xl border border-line bg-surface p-5 ${className}`}
+      className={`min-w-0 panel p-5 ${className}`}
     >
       <div className="mb-5 flex items-start justify-between gap-4">
         <div>
