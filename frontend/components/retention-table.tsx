@@ -86,6 +86,7 @@ export function RetentionTable({ cohorts }: { cohorts: Cohort[] }) {
                     style={{
                       backgroundColor: `var(--heat-${level})`,
                       color: `var(--heat-ink-${level})`,
+                      boxShadow: "inset 0 -3px 0 rgb(0 0 0 / 0.18)",
                     }}
                   >
                     {formatPercent(rate)}

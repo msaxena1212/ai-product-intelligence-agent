@@ -4,11 +4,13 @@ import { useEffect, useState } from "react";
 import { getAccount, SIGNED_OUT, type Account } from "@/lib/api";
 import { EmptyNote } from "./card";
 import { Dashboard } from "./dashboard";
+import { useSignInPage } from "./shell";
 import { SignIn } from "./sign-in";
 
-/** Shows the dashboard to people who are signed in, and the sign-in form to others.
- * The API does the real protecting: it refuses requests without a session. */
-export function SignInGate() {
+/** Shows everyone the dashboard. The owner signs in at #sign-in to make changes.
+ * The API does the real protecting: it refuses changes without a session. */
+export function Access() {
+  const signingIn = useSignInPage();
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
   const [expired, setExpired] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,27 +28,33 @@ export function SignInGate() {
     const onSignedOut = () => {
       setExpired(true);
       setAccount(null);
+      window.location.hash = "sign-in";
     };
     window.addEventListener(SIGNED_OUT, onSignedOut);
     return () => window.removeEventListener(SIGNED_OUT, onSignedOut);
   }, []);
 
-  if (account) {
+  if (account === null && signingIn) {
     return (
-      <Dashboard
-        email={account.email}
-        onSignedOut={() => {
-          setExpired(false);
-          setAccount(null);
+      <SignIn
+        notice={expired ? "You've been signed out. Sign in again to continue." : null}
+        onSignedIn={(signedIn) => {
+          setAccount(signedIn);
+          window.location.hash = "overview";
         }}
       />
     );
   }
-  if (account === null) {
+  if (account !== undefined) {
     return (
-      <SignIn
-        notice={expired ? "You've been signed out. Sign in again to continue." : null}
-        onSignedIn={setAccount}
+      <Dashboard
+        key={account?.email ?? "visitor"}
+        account={account}
+        onSignedOut={() => {
+          setExpired(false);
+          setAccount(null);
+          window.location.hash = "overview";
+        }}
       />
     );
   }

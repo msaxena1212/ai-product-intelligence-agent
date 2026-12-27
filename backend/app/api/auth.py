@@ -33,6 +33,14 @@ def require_account(account: Account | None = Depends(current_account)) -> Accou
     return account
 
 
+def protect_changes(
+    request: Request, account: Account | None = Depends(current_account)
+) -> None:
+    """Anyone may look; only accounts may change something."""
+    if request.method not in ("GET", "HEAD"):
+        require_account(account)
+
+
 @router.post("/login", response_model=AccountResponse)
 def login(
     credentials: LoginRequest,

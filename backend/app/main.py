@@ -4,7 +4,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.analytics import router as analytics_router
 from app.api.assistant import router as assistant_router
-from app.api.auth import require_account, router as auth_router
+from app.api.auth import protect_changes, router as auth_router
 from app.api.ingestion import router as ingestion_router
 from app.api.products import router as products_router
 from app.config.settings import get_settings
@@ -60,13 +60,18 @@ for router in (
     products_router,
     ingestion_router,
     analytics_router,
-    assistant_router,
 ):
     app.include_router(
         router,
         prefix=settings.api_v1_prefix,
-        dependencies=[Depends(require_account)],
+        dependencies=[Depends(protect_changes)],
     )
+
+# Asking a question is a POST, but changes nothing. It has its own limit.
+app.include_router(
+    assistant_router,
+    prefix=settings.api_v1_prefix,
+)
 
 
 @app.get("/health", tags=["Health"])

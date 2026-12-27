@@ -25,12 +25,12 @@ export function BarList({ bars }: { bars: Bar[] }) {
             {bar.note && <div className="text-xs text-muted">{bar.note}</div>}
           </div>
           {/* Right padding leaves room for the value after a full-width bar. */}
-          <div className="flex items-center border-l border-axis pr-12">
+          <div className="flex items-center border-l border-axis pr-14">
             <div
-              className="h-5 shrink-0 rounded-r bg-series transition-[filter] group-hover:brightness-110"
+              className={`h-5 shrink-0 transition-[filter] group-hover:brightness-110 ${bar.percent > 0 ? "bar3d" : ""}`}
               style={{ width: `${bar.percent}%` }}
             />
-            <span className="ml-2 text-sm font-medium tabular-nums">
+            <span className="ml-3.5 text-sm font-medium tabular-nums">
               {bar.value}
             </span>
           </div>

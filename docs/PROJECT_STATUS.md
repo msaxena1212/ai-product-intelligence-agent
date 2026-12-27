@@ -68,10 +68,14 @@ The number check can't catch every mistake: the model could still attach a corre
 
 **Tried on 2026-12-26 and 27** with 15 questions on the demo data, on a 2-core Ryzen 3 3200U without a usable graphics card. After fixes made along the way, each question got a correct calculated answer or was rightly declined. The questions were also used to find the problems, so expect some new wordings to be misunderstood. Answers took about 15 to 25 seconds, and about 40 when the model had to load first. Comments were mostly right but sometimes unhelpful.
 
-### 1.3 How signing in works
+### 1.3 Who can see and change what
 
-- **Accounts:** there is no public sign-up. Accounts are managed with `python -m app.accounts` in `backend/` (`add`, `password`, `remove`, `list`). Everyone with an account sees and can change every product.
-- **Protection:** every API route needs a session, except signing in and out, `/auth/me` and `/health`. A test fails if a new route is left open.
+- **Visitors:** no sign-in. They can see every product's metrics and insights and ask questions, but see no import history (file names, rejected rows) and can't change anything. This lets the dashboard be opened from a link on another site.
+- **Owner:** signs in at `/#sign-in`, which nothing links to. Hiding it isn't the protection; the API is.
+
+- **Accounts:** there is no public sign-up. Accounts are managed with `python -m app.accounts` in `backend/` (`add`, `password`, `remove`, `list`). Everyone with an account can change every product.
+- **Protection:** every API route that changes something needs a session, except signing in and out and asking a question. A test fails if a new one is left open.
+- **Visitor questions:** 10 per address every 15 minutes, and one at a time overall, because the AI model is slow.
 - **Passwords:** at least 12 characters, stored as salted scrypt hashes.
 - **Sessions:** last 14 days, in a cookie that page scripts can't read. The database stores only a hash of it. Changing a password signs the account out everywhere.
 - **Guessing:** after 10 failed attempts for an email from one address, sign-in is blocked for up to 15 minutes. Counts are kept in memory, so they restart with the API and aren't shared between several API processes.
@@ -81,7 +85,7 @@ The number check can't catch every mistake: the model could still attach a corre
 
 - Use https for both the dashboard and the API, and set `FRONTEND_URL` to the dashboard's https address. This also restricts the cookie to https.
 - Put both on the same site, such as `app.example.com` and `api.example.com`, or the browser won't send the cookie.
-- Behind a proxy, run uvicorn with `--proxy-headers` and `--forwarded-allow-ips` set to the proxy, so the sign-in limit sees real addresses.
+- Behind a proxy, run uvicorn with `--proxy-headers` and `--forwarded-allow-ips` set to the proxy, so the sign-in and question limits see real addresses.
 
 There is no "forgot password" email; use the `password` command.
 

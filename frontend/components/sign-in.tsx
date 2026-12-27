@@ -71,6 +71,9 @@ export function SignIn({
             {busy ? "Signing in…" : "Sign in"}
           </button>
         </form>
+        <a href="#overview" className="mt-4 block text-center text-sm text-accent-text hover:underline">
+          Back to the dashboard
+        </a>
       </div>
     </main>
   );
