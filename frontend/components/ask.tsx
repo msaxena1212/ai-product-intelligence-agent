@@ -54,9 +54,8 @@ export function Ask({ productId }: { productId: string }) {
   return (
     <section aria-label="Ask a question" className="min-w-0 panel p-5">
       <p className="text-sm text-muted">
-        Answers are calculated from this product&apos;s data. An AI model
-        {status?.ready ? ` (${status.model})` : ""} on this computer adds a comment, which can be
-        wrong.
+        Answers are calculated from this product&apos;s data. A small AI model
+        {status?.ready ? ` (${status.model})` : ""} adds a comment, which can be wrong.
       </p>
 
       {status && !status.ready ? (

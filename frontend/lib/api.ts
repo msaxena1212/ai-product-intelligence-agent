@@ -214,6 +214,7 @@ export function askQuestion(productId: string, question: string) {
 export async function loadDashboard(
   productId: string,
   days: RangeDays,
+  signedIn: boolean,
   signal: AbortSignal,
 ): Promise<DashboardData> {
   const get = <T>(name: string, query = "") =>
@@ -235,7 +236,7 @@ export async function loadDashboard(
     get<{ features: Feature[] }>("features", query),
     get<{ steps: FunnelStep[] }>("funnel", query),
     get<{ cohorts: Cohort[] }>("retention", query),
-    get<IngestionJob[]>("jobs"),
+    signedIn ? get<IngestionJob[]>("jobs") : [], // private
     get<EventCount[]>("event-names"),
   ]);
 

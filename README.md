@@ -10,7 +10,7 @@ These screenshots use the invented demo data from `scripts/generate_demo_data.py
 
 The **overview** shows activity and the problems worth a look:
 
-![Overview page with a sidebar, six coloured cards of headline numbers, a daily active users chart and two findings: new Android users activate less often, and 46% of new users stop after “Signup completed”](docs/images/dashboard.png)
+![Overview page with a 3D chart of four weeks of daily users, six coloured cards of headline numbers, a daily active users chart and two findings: new Android users activate less often, and 46% of new users stop after “Signup completed”](docs/images/dashboard.png)
 
 **Insights** show the numbers behind each problem and suggest what to try:
 
@@ -40,7 +40,7 @@ In a second terminal, start the dashboard from `frontend/`:
 npm run dev
 ```
 
-Open <http://localhost:3000> and sign in. The API documentation is at <http://localhost:8000/docs>.
+Open <http://localhost:3000>. Anyone who can open it can look around; to make changes, sign in at <http://localhost:3000/#sign-in>. The API documentation is at <http://localhost:8000/docs>.
 
 ## First-time install
 
@@ -55,14 +55,14 @@ npm install
 
 ## Accounts
 
-There is no public sign-up. With the database running, create an account from `backend/`; it asks for a password:
+Visitors see every product and can ask questions, but only accounts can create, import, change or delete. **Don't import private data into a copy that others can open.** There is no public sign-up and no visible sign-in link: the owner goes to `/#sign-in`. With the database running, create an account from `backend/`; it asks for a password:
 
 ```powershell
 .venv\Scripts\python.exe -m alembic upgrade head
 .venv\Scripts\python.exe -m app.accounts add you@example.com
 ```
 
-`password`, `remove` and `list` work the same way. Everyone with an account can see and change every product.
+`password`, `remove` and `list` work the same way. Everyone with an account can change every product.
 
 ## AI answers (optional)
 

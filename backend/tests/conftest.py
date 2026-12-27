@@ -10,7 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.api.auth import require_account
+from app.api.auth import current_account
 from app.database.session import engine, get_db
 from app.main import app
 from app.models import Account
@@ -21,9 +21,9 @@ SAMPLE_CSV = Path(__file__).resolve().parent.parent / "sample_product_events.csv
 @pytest.fixture
 def client(anonymous_client):
     """An API client that counts as signed in."""
-    app.dependency_overrides[require_account] = lambda: Account(email="test@example.com")
+    app.dependency_overrides[current_account] = lambda: Account(email="test@example.com")
     yield anonymous_client
-    app.dependency_overrides.pop(require_account, None)
+    app.dependency_overrides.pop(current_account, None)
 
 
 @pytest.fixture

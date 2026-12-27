@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.analytics import metrics
 from app.analytics.insights import compute_insights
+from app.api.auth import require_account
 from app.database.session import get_db
 from app.models.ingestion import IngestionJob, ProductEvent
 from app.models.product import Product
@@ -239,6 +240,7 @@ def get_event_names(
 @router.get(
     "/jobs",
     response_model=list[IngestionJobSummary],
+    dependencies=[Depends(require_account)],  # file names and rejected rows
 )
 def get_product_ingestion_jobs(
     product_id: UUID,

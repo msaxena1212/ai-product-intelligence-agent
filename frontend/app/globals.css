@@ -23,6 +23,15 @@
   --card-pink: #b8327e;
   --card-indigo: #4450c4;
 
+  /* Depth */
+  --edge: #ccd4e2;
+  --shadow: rgb(24 32 51 / 0.35);
+  --hero: #14264d;
+  --hero-muted: #c3d0ea;
+  --floor: #213a70;
+  --block: #4b8fe6;
+  --block-new: #f2b84b;
+
   /* Buttons and links */
   --accent: #1d63c4;
   --accent-ink: #ffffff;
@@ -68,6 +77,9 @@
     --grid: #283144;
     --axis: #48546c;
     --series: #338ced;
+
+    --edge: #070a11;
+    --shadow: rgb(0 0 0 / 0.7);
 
     --accent: #4a94ee;
     --accent-ink: #07172e;
@@ -116,18 +128,14 @@
   --color-high-ink: var(--high-ink);
   --color-medium: var(--medium);
   --color-medium-ink: var(--medium-ink);
+  --color-hero: var(--hero);
+  --color-hero-muted: var(--hero-muted);
   --color-nav: var(--nav);
   --color-nav-ink: var(--nav-ink);
   --color-nav-muted: var(--nav-muted);
   --color-nav-active: var(--nav-active);
   --color-nav-line: var(--nav-line);
   --color-nav-mark: var(--nav-mark);
-  --color-card-blue: var(--card-blue);
-  --color-card-cyan: var(--card-cyan);
-  --color-card-teal: var(--card-teal);
-  --color-card-violet: var(--card-violet);
-  --color-card-pink: var(--card-pink);
-  --color-card-indigo: var(--card-indigo);
   --font-sans: var(--font-geist-sans), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), monospace;
 }
@@ -150,15 +158,142 @@ body {
 @layer components {
   .panel {
     @apply rounded-xl border border-line bg-surface;
+    box-shadow: 0 2px 0 var(--edge), 0 14px 28px -18px var(--shadow);
+  }
+
+  /* A headline card: a solid slab that turns towards the mouse. */
+  .slab {
+    --px: 0;
+    --py: 0;
+    transform: perspective(600px) rotateX(calc(var(--py) * -16deg)) rotateY(calc(var(--px) * 16deg));
+    transform-style: preserve-3d;
+    transition: transform 180ms ease-out;
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.25),
+      0 5px 0 color-mix(in srgb, var(--slab), black 35%),
+      0 16px 20px -12px var(--shadow);
+  }
+  .slab > * {
+    transition: transform 180ms ease-out;
+  }
+  .slab:hover > * {
+    transform: translateZ(18px); /* only while moving: it softens the text */
+  }
+
+  /* The activity scene on the overview */
+  .scene {
+    --px: 0;
+    --py: 0;
+    @apply grid h-72 place-items-center;
+    perspective: 1000px;
+  }
+  .stage {
+    position: relative;
+    margin-top: 3.5rem;
+    transform: scale(0.92) rotateX(calc(-40deg + var(--py) * 24deg)) rotateY(calc(-34deg + var(--px) * 36deg));
+    transform-style: preserve-3d;
+    transition: transform 220ms ease-out;
+  }
+  .floor {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    border-radius: 10px;
+    background: var(--floor);
+    transform: translate(-50%, -50%) rotateX(90deg);
+  }
+  .block3d {
+    --side: var(--block);
+    position: absolute;
+    bottom: 0;
+    transform-origin: bottom;
+    transform-style: preserve-3d;
+  }
+  .block3d-new {
+    --side: var(--block-new);
+  }
+  .block3d > i {
+    position: absolute;
+    inset: 0;
+    background: var(--side);
+  }
+  .block3d > i:nth-child(2) {
+    background: color-mix(in srgb, var(--side), black 28%);
+  }
+  .block3d > i:nth-child(3) {
+    bottom: auto;
+    background: color-mix(in srgb, var(--side), white 38%);
+  }
+
+  /* Chart bars: the front face alone is the value; the other two add depth. */
+  .bar3d {
+    position: relative;
+    background: var(--series);
+  }
+  .bar3d::before,
+  .bar3d::after {
+    content: "";
+    position: absolute;
+  }
+  .bar3d::before {
+    inset: auto 0 100% 0;
+    height: 6px;
+    background: color-mix(in srgb, var(--series), white 35%);
+    transform: skewX(-45deg);
+    transform-origin: bottom;
+  }
+  .bar3d::after {
+    inset: 0 auto 0 100%;
+    width: 6px;
+    background: color-mix(in srgb, var(--series), black 30%);
+    transform: skewY(-45deg);
+    transform-origin: left;
+  }
+
+  /* Runs each time a page stops being hidden. */
+  .page-turn {
+    animation: page-turn 320ms ease-out;
+    transform-origin: left center;
   }
   .button,
   .button-primary {
     @apply cursor-pointer rounded-md border border-axis bg-surface px-3 py-1.5 text-sm disabled:cursor-default disabled:opacity-60;
+  }
+  .button,
+  .button-primary {
+    box-shadow: 0 2px 0 var(--edge);
+  }
+  .button-primary {
+    box-shadow: 0 2px 0 color-mix(in srgb, var(--accent), black 35%);
+  }
+  .button:active:enabled,
+  .button-primary:active {
+    transform: translateY(2px);
+    box-shadow: none;
   }
   .button:hover {
     @apply bg-page;
   }
   .button-primary {
     @apply border-accent bg-accent font-medium text-accent-ink;
+  }
+}
+
+@keyframes page-turn {
+  from {
+    opacity: 0;
+    transform: perspective(1400px) rotateY(9deg) translateX(24px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slab,
+  .stage {
+    --px: 0 !important;
+    --py: 0 !important;
+    transition: none;
+  }
+  .page-turn {
+    animation: none;
   }
 }

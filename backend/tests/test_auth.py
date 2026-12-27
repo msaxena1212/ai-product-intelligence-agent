@@ -1,4 +1,4 @@
-"""Signing in, and keeping everyone else out."""
+"""Signing in, and what visitors can do without it."""
 
 import re
 import secrets
@@ -7,7 +7,8 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy import select, update
 
-from app.api.auth import COOKIE
+from app.api import assistant
+from app.api.auth import COOKIE, current_account
 from app.main import app
 from app.models import Account, LoginSession
 from app.services import auth
@@ -37,18 +38,45 @@ def _login(client, email=EMAIL, password=PASSWORD, **kwargs):
     )
 
 
-def test_every_route_needs_a_session(anonymous_client):
-    open_paths = {f"{API}/auth/login", f"{API}/auth/logout", f"{API}/auth/me", "/health"}
-    checked = 0
+def _can_change(client) -> bool:
+    """Deleting a product that doesn't exist: 404 when allowed, 401 when not."""
+    return client.delete(f"{API}/products/{NOBODY}").status_code == 404
+
+
+NOBODY = "00000000-0000-0000-0000-000000000000"
+
+
+def test_visitors_can_look_but_not_change(anonymous_client):
+    open_changes = {f"{API}/auth/login", f"{API}/auth/logout", f"{API}/products/{{product_id}}/ask"}
+    looked = refused = 0
     for path, methods in app.openapi()["paths"].items():
-        if path in open_paths:
-            continue
-        url = re.sub(r"\{[^}]*\}", "00000000-0000-0000-0000-000000000000", path)
+        url = re.sub(r"\{[^}]*\}", NOBODY, path)
         for method in methods:
-            response = anonymous_client.request(method, url)
-            assert response.status_code == 401, f"{method} {path}"
-            checked += 1
-    assert checked >= 15
+            if method != "get" and path in open_changes:
+                continue
+            status = anonymous_client.request(method, url).status_code
+            if method == "get" and "/jobs" not in path:
+                assert status in (200, 404), f"{method} {path}"
+                looked += 1
+            else:
+                assert status == 401, f"{method} {path}"
+                refused += 1
+    assert looked >= 10 and refused >= 6
+
+
+def test_visitor_questions_are_limited(anonymous_client, product_id, monkeypatch):
+    app.dependency_overrides.pop(current_account)  # product_id signed in
+    monkeypatch.setattr(assistant, "visitor_questions", auth.AttemptLimiter())
+    monkeypatch.setattr(auth, "MAX_ATTEMPTS", 2)
+    monkeypatch.setattr(assistant.ollama, "check_ready", lambda: None)
+    reply = {"answer": "ok", "comment": None, "period": None, "facts": [], "withheld": False}
+    monkeypatch.setattr(assistant, "answer_question", lambda *args: reply)
+    ask = lambda: anonymous_client.post(  # noqa: E731
+        f"{API}/products/{product_id}/ask", json={"question": "Who comes back?"}
+    ).status_code
+    assert [ask(), ask(), ask()] == [200, 200, 429]
+    app.dependency_overrides[current_account] = lambda: Account(email=EMAIL)
+    assert ask() == 200  # accounts aren't limited
 
 
 def test_sign_in_and_out(anonymous_client, account, db_session):
@@ -63,7 +91,7 @@ def test_sign_in_and_out(anonymous_client, account, db_session):
     token = client.cookies[COOKIE]
 
     assert client.get(f"{API}/auth/me").json() == {"email": EMAIL}
-    assert client.get(f"{API}/products").status_code == 200
+    assert _can_change(client)
     # Neither secret is stored as it is.
     assert db_session.scalar(select(LoginSession.token_hash)) != token
     assert PASSWORD not in account.password_hash
@@ -72,7 +100,7 @@ def test_sign_in_and_out(anonymous_client, account, db_session):
     assert COOKIE not in client.cookies
     # The old cookie no longer works, even if someone kept a copy.
     client.cookies.set(COOKIE, token)
-    assert client.get(f"{API}/products").status_code == 401
+    assert not _can_change(client)
 
 
 def test_wrong_details_get_the_same_answer(anonymous_client, account):
@@ -91,14 +119,14 @@ def test_expired_session_is_refused(anonymous_client, account, db_session):
         )
     )
     db_session.commit()
-    assert anonymous_client.get(f"{API}/products").status_code == 401
+    assert not _can_change(anonymous_client)
 
 
 def test_changing_the_password_signs_out_everywhere(anonymous_client, account, db_session):
     _login(anonymous_client)
     new_password = secrets.token_urlsafe(16)
     auth.set_password(account, new_password, db_session)
-    assert anonymous_client.get(f"{API}/products").status_code == 401
+    assert not _can_change(anonymous_client)
     assert _login(anonymous_client).status_code == 401
     assert _login(anonymous_client, password=new_password).status_code == 200
 
@@ -107,7 +135,7 @@ def test_removing_an_account_ends_its_sessions(anonymous_client, account, db_ses
     _login(anonymous_client)
     db_session.delete(account)
     db_session.commit()
-    assert anonymous_client.get(f"{API}/products").status_code == 401
+    assert not _can_change(anonymous_client)
 
 
 def test_guessing_is_limited(anonymous_client, account, monkeypatch):

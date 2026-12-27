@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import {
   listProducts,
   loadDashboard,
+  type Account,
   type DashboardData,
   type Product,
   type RangeDays,
@@ -19,6 +20,7 @@ import { ActivityChart } from "./activity-chart";
 import { Ask } from "./ask";
 import { BarList } from "./bar-list";
 import { Card, EmptyNote } from "./card";
+import { ActivityBlocks, Tilt } from "./depth";
 import { EventNamesCard, missingEvents } from "./event-names";
 import { Imports } from "./imports";
 import { InsightsPanel, Severity } from "./insights";
@@ -37,7 +39,15 @@ const MAX_FEATURES = 8;
 
 type Loaded = { key: string; productId: string; data?: DashboardData; error?: string };
 
-export function Dashboard({ email, onSignedOut }: { email: string; onSignedOut: () => void }) {
+/** Visitors, who have no account, can look but not change anything. */
+export function Dashboard({
+  account,
+  onSignedOut,
+}: {
+  account: Account | null;
+  onSignedOut: () => void;
+}) {
+  const canEdit = account !== null;
   const [products, setProducts] = useState<Product[] | null>(null);
   const [productsError, setProductsError] = useState<string | null>(null);
   const [productId, setProductId] = useState<string | null>(null);
@@ -64,7 +74,7 @@ export function Dashboard({ email, onSignedOut }: { email: string; onSignedOut: 
   useEffect(() => {
     if (!productId) return;
     const controller = new AbortController();
-    loadDashboard(productId, days, controller.signal).then(
+    loadDashboard(productId, days, canEdit, controller.signal).then(
       (data) => setLoaded({ key, productId, data }),
       (error: Error) => {
         if (!controller.signal.aborted) {
@@ -73,7 +83,7 @@ export function Dashboard({ email, onSignedOut }: { email: string; onSignedOut: 
       },
     );
     return () => controller.abort();
-  }, [key, productId, days]);
+  }, [key, productId, days, canEdit]);
 
   // Keep showing the previous numbers, dimmed, while the same product reloads.
   const current = loaded?.productId === productId ? loaded : null;
@@ -82,13 +92,13 @@ export function Dashboard({ email, onSignedOut }: { email: string; onSignedOut: 
   const error = productsError ?? (loading ? null : current?.error);
   const data = current?.data;
   const product = products?.find((item) => item.id === productId);
-  const page = usePage();
+  const page = usePage(canEdit);
 
   return (
     <Shell
       page={page}
       insightCount={data?.insights.insights.length ?? 0}
-      email={email}
+      email={account?.email ?? null}
       onSignedOut={onSignedOut}
     >
       <div className="border-b border-line bg-surface">
@@ -109,7 +119,7 @@ export function Dashboard({ email, onSignedOut }: { email: string; onSignedOut: 
                 ))}
               </select>
             )}
-            {products && (
+            {products && canEdit && (
               <NewProduct
                 onCreated={(product) => {
                   setProductId(product.id);
@@ -132,7 +142,7 @@ export function Dashboard({ email, onSignedOut }: { email: string; onSignedOut: 
             </button>
           </div>
         ) : products?.length === 0 ? (
-          <EmptyNote>No products yet. Create one, then import a CSV of its events.</EmptyNote>
+          <EmptyNote>{canEdit ? "No products yet. Create one, then import a CSV of its events." : "No products to show yet."}</EmptyNote>
         ) : data && product ? (
           <div className={`transition-opacity ${loading ? "opacity-50" : ""}`}>
             {data.overview.total_events > 0 && RANGE_PAGES.includes(page) && (
@@ -161,7 +171,7 @@ export function Dashboard({ email, onSignedOut }: { email: string; onSignedOut: 
                 )}
               </div>
             )}
-            <Pages key={product.id} page={page} product={product} data={data} onChanged={reload} />
+            <Pages key={product.id} page={page} product={product} data={data} canEdit={canEdit} onChanged={reload} />
           </div>
         ) : (
           <EmptyNote>Loading…</EmptyNote>
@@ -175,11 +185,13 @@ function Pages({
   page,
   product,
   data,
+  canEdit,
   onChanged,
 }: {
   page: Page;
   product: Product;
   data: DashboardData;
+  canEdit: boolean;
   onChanged: () => void;
 }) {
   const empty = data.overview.total_events === 0;
@@ -192,17 +204,21 @@ function Pages({
       {empty && page !== "data" && (
         <div className="panel p-8 text-center">
           <p className="font-medium">This product has no events yet</p>
-          <p className="mt-1 text-sm text-muted">Import a CSV of its events to see its metrics.</p>
-          <a href="#data" className="button-primary mt-4 inline-block">
-            Import events
-          </a>
+          {canEdit && (
+            <>
+              <p className="mt-1 text-sm text-muted">Import a CSV of its events to see its metrics.</p>
+              <a href="#data" className="button-primary mt-4 inline-block">
+                Import events
+              </a>
+            </>
+          )}
         </div>
       )}
       {missing.length > 0 && (
         <p className="mb-4 rounded-lg bg-medium px-4 py-3 text-sm text-medium-ink">
           ⚠ This product&apos;s data has no {missing.map((name) => `“${name}”`).join(" or ")} events,
           so some figures are missing or wrong.{" "}
-          {page !== "data" && (
+          {canEdit && page !== "data" && (
             <a href="#data" className="font-medium underline">
               Choose the right events
             </a>
@@ -211,45 +227,47 @@ function Pages({
       )}
       {!empty && (
         <>
-          <div hidden={page !== "overview"}>
-            <Overview data={data} />
+          <div hidden={page !== "overview"} className="page-turn">
+            <Overview product={product} data={data} />
           </div>
-          <div hidden={page !== "insights"}>
+          <div hidden={page !== "insights"} className="page-turn">
             <InsightsPanel data={data.insights} />
           </div>
-          <div hidden={page !== "behavior"}>
+          <div hidden={page !== "behavior"} className="page-turn">
             <Behavior data={data} />
           </div>
-          <div hidden={page !== "ask"}>
+          <div hidden={page !== "ask"} className="page-turn">
             <Ask productId={product.id} />
           </div>
         </>
       )}
-      <div hidden={page !== "data"} className="space-y-4">
-        {!empty && <EventNamesCard product={product} events={data.events} onSaved={onChanged} />}
-        <Imports key="imports" productId={product.id} jobs={data.jobs} onImported={onChanged} />
-      </div>
+      {canEdit && (
+        <div hidden={page !== "data"} className="page-turn space-y-4">
+          {!empty && <EventNamesCard product={product} events={data.events} onSaved={onChanged} />}
+          <Imports key="imports" productId={product.id} jobs={data.jobs} onImported={onChanged} />
+        </div>
+      )}
     </>
   );
 }
 
-function Overview({ data }: { data: DashboardData }) {
+function Overview({ product, data }: { product: Product; data: DashboardData }) {
   const { overview, activation } = data;
   const findings = data.insights.insights;
   const latest = overview.end_date ? formatDay(overview.end_date) : "the latest day";
   const tiles = [
-    { color: "bg-card-blue", label: "Daily active users", value: formatNumber(overview.dau), note: `On ${latest}` },
-    { color: "bg-card-indigo", label: "Weekly active users", value: formatNumber(overview.wau), note: `7 days to ${latest}` },
-    { color: "bg-card-cyan", label: "Monthly active users", value: formatNumber(overview.mau), note: `30 days to ${latest}` },
-    { color: "bg-card-teal", label: "Stickiness", value: formatPercent(overview.stickiness_ratio), note: "Daily ÷ monthly users" },
+    { color: "[--slab:var(--card-blue)]", label: "Daily active users", value: formatNumber(overview.dau), note: `On ${latest}` },
+    { color: "[--slab:var(--card-indigo)]", label: "Weekly active users", value: formatNumber(overview.wau), note: `7 days to ${latest}` },
+    { color: "[--slab:var(--card-cyan)]", label: "Monthly active users", value: formatNumber(overview.mau), note: `30 days to ${latest}` },
+    { color: "[--slab:var(--card-teal)]", label: "Stickiness", value: formatPercent(overview.stickiness_ratio), note: "Daily ÷ monthly users" },
     {
-      color: "bg-card-violet",
+      color: "[--slab:var(--card-violet)]",
       label: "Activation rate",
       value: activation.total_signups ? formatPercent(activation.activation_rate_pct) : "–",
       note: `${formatNumber(activation.activated_users)} of ${formatNumber(activation.total_signups)} new users`,
     },
     {
-      color: "bg-card-pink",
+      color: "[--slab:var(--card-pink)]",
       label: "Time to activate",
       value:
         activation.median_time_to_activation_minutes === null
@@ -260,14 +278,50 @@ function Overview({ data }: { data: DashboardData }) {
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
+      <section
+        aria-label="Summary"
+        className="grid items-center gap-x-8 overflow-hidden rounded-xl bg-hero p-6 text-white sm:p-8 md:grid-cols-2"
+      >
+        <div>
+          <h2 className="text-3xl font-semibold tracking-tight text-balance">
+            {formatNumber(overview.mau)} people used {product.name} in 30 days
+          </h2>
+          {findings[0] && (
+            <p className="mt-3 text-hero-muted">
+              Biggest problem found: <span className="text-white">{findings[0].title}</span>
+            </p>
+          )}
+          <div className="mt-6 flex flex-wrap gap-3">
+            <a
+              href="#insights"
+              className="rounded-md bg-white px-4 py-2 text-sm font-medium text-hero hover:bg-hero-muted"
+            >
+              See insights
+            </a>
+            <a
+              href="#ask"
+              className="rounded-md border border-hero-muted px-4 py-2 text-sm font-medium hover:bg-white/10"
+            >
+              Ask a question
+            </a>
+          </div>
+        </div>
+        <figure>
+          <ActivityBlocks days={overview.activity_trend} />
+          <figcaption className="text-center text-xs text-hero-muted">
+            Active users each day. One row is a week; the newest is in yellow.
+          </figcaption>
+        </figure>
+      </section>
+
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {tiles.map((tile) => (
-          <div key={tile.label} className={`flex flex-col rounded-xl p-4 text-white ${tile.color}`}>
+          <Tilt key={tile.label} className={`slab flex flex-col rounded-xl bg-(--slab) p-4 text-white ${tile.color}`}>
             <dt className="grow text-sm">{tile.label}</dt>
             <dd className="mt-1 text-3xl font-semibold tracking-tight">{tile.value}</dd>
             <dd className="mt-1 text-xs">{tile.note}</dd>
-          </div>
+          </Tilt>
         ))}
       </dl>
 

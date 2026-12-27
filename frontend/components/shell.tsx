@@ -24,9 +24,15 @@ function readPage(): Page {
   return Object.hasOwn(PAGES, name) ? (name as Page) : "overview";
 }
 
+/** Where the owner signs in. Visitors don't need it, so nothing links to it. */
+const SIGN_IN = "#sign-in";
+export const useSignInPage = () =>
+  useSyncExternalStore(subscribe, () => window.location.hash === SIGN_IN, () => false);
+
 /** The page named in the address, so reloading and the back button work. */
-export function usePage(): Page {
-  const page = useSyncExternalStore(subscribe, readPage, () => "overview" as const);
+export function usePage(canEdit: boolean): Page {
+  const named = useSyncExternalStore(subscribe, readPage, () => "overview" as const);
+  const page = named === "data" && !canEdit ? "overview" : named;
   useEffect(() => {
     window.scrollTo(0, 0); // newer browsers return a promise, which effects must not
   }, [page]);
@@ -54,7 +60,8 @@ export function Shell({
 }: {
   page: Page;
   insightCount: number;
-  email: string;
+  /** Null for visitors. */
+  email: string | null;
   onSignedOut: () => void;
   children: ReactNode;
 }) {
@@ -63,13 +70,15 @@ export function Shell({
       <header className="on-nav border-b border-line bg-nav text-nav-ink lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-60 lg:shrink-0 lg:flex-col lg:border-r lg:border-b-0">
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 lg:px-5 lg:pt-6">
           <Logo />
-          <div className="lg:hidden">
-            <SignOut onSignedOut={onSignedOut} />
-          </div>
+          {email && (
+            <div className="lg:hidden">
+              <SignOut onSignedOut={onSignedOut} />
+            </div>
+          )}
         </div>
         <nav aria-label="Pages" className="mt-3 overflow-x-auto px-2 pb-2 lg:mt-7 lg:px-3">
           <ul className="flex gap-1 lg:flex-col">
-            {(Object.keys(PAGES) as Page[]).map((name) => (
+            {(Object.keys(PAGES) as Page[]).filter((name) => email || name !== "data").map((name) => (
               <li key={name} className="shrink-0">
                 <a
                   href={`#${name}`}
@@ -98,12 +107,14 @@ export function Shell({
             ))}
           </ul>
         </nav>
-        <div className="mt-auto hidden space-y-3 px-5 pb-6 text-sm lg:block">
-          <p className="truncate text-nav-muted" title={email}>
-            {email}
-          </p>
-          <SignOut onSignedOut={onSignedOut} />
-        </div>
+        {email && (
+          <div className="mt-auto hidden space-y-3 px-5 pb-6 text-sm lg:block">
+            <p className="truncate text-nav-muted" title={email}>
+              {email}
+            </p>
+            <SignOut onSignedOut={onSignedOut} />
+          </div>
+        )}
       </header>
       <div className="min-w-0 flex-1">{children}</div>
     </div>

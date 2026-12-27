@@ -15,6 +15,7 @@ from sqlalchemy import insert, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.api.auth import require_account
 from app.database.session import get_db
 from app.models.ingestion import IngestionJob, ProductEvent
 from app.models.product import Product
@@ -205,6 +206,7 @@ async def upload_product_events(
 @router.get(
     "/ingestion/jobs/{job_id}",
     response_model=IngestionJobResponse,
+    dependencies=[Depends(require_account)],  # file names and rejected rows
 )
 def get_ingestion_job(
     job_id: UUID,
