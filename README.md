@@ -28,7 +28,7 @@ The **overview** shows activity and the problems worth a look:
 
 You need the database set up once: see [section 4 of the status document](docs/PROJECT_STATUS.md#4-moving-to-local-mariadb).
 
-Start the API from `backend/`:
+On Windows, double-click `start.cmd`. It starts both parts and opens the dashboard. To start them yourself instead, start the API from `backend/`:
 
 ```powershell
 .venv\Scripts\python.exe -m uvicorn app.main:app --reload
